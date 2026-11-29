@@ -1,8 +1,8 @@
 """Tests für die Diagnose-Datei (Quality Scale ``diagnostics``, Phase 8b).
 
 Die Diagnose enthält Eintrag, Untereinträge, Speicher, letztes Ergebnis und den
-Stand der Hintergrund-Abrufe. Namen, Kalender und Schule werden geschwärzt; vom
-Urlaub nur heute und morgen (was der aktuelle Lauf nutzt).
+Stand der Hintergrund-Abrufe. Namen, Geräte, Bereich, Kalender und Schule sind
+lesbar (E94); vom Urlaub nur heute und morgen (was der aktuelle Lauf nutzt, E49).
 """
 
 from __future__ import annotations
@@ -88,41 +88,35 @@ async def test_diagnose_enthaelt_eintrag_speicher_und_ergebnis(
     assert ergebnis["raeume"]["r1"]["quelle"] == "personen"
     assert ergebnis["naechste_aenderung"].startswith("2026-12-23")
     assert diag["lauf"]["letzter_lauf_erfolgreich"] is True
-    # Schule anonym, Ferien sichtbar
+    # Schule unter ihrer Kennung, mit Namen und Ferien (E94)
     schulen = diag["speicher"]["schulferien"]
-    assert list(schulen) == ["schule_1"]
-    assert schulen["schule_1"]["ferien"]
-    assert diag["schulen"]["schule_1"]["hinweis"] is False
+    assert list(schulen) == [SCHLUESSEL]
+    assert schulen[SCHLUESSEL]["ferien"]
+    assert diag["schulen"][SCHLUESSEL]["name"] == SCHULE["name"]
+    assert diag["schulen"][SCHLUESSEL]["hinweis"] is False
 
 
-async def test_diagnose_schwaerzt_namen_kalender_und_schule(
+async def test_diagnose_zeigt_namen_geraete_kalender_und_schule(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
     aioclient_mock: AiohttpClientMocker,
 ) -> None:
-    """Weder Personen- und Raumnamen noch Kalender oder Schule stehen im Text."""
+    """E94: Namen, Bereich, Geräte, Kalender und Schule stehen lesbar darin."""
     coordinator = await diagnose_einrichten(hass, freezer, aioclient_mock)
     diag = await diagnose(hass, coordinator)
-    text = json.dumps(diag, ensure_ascii=False)
-    for geheim in (
-        "Vater",
-        "Schlafzimmer",
-        "calendar.urlaub_vater",
-        "schlafzimmer_vater",
-        "light.nachttisch_vater",
-        "media_player.sonos_vater",
-        str(SCHULE["kennung"]),
-        str(SCHULE["name"]),
-        "Frankfurt am Main",
-        "Frankfurt am Main",
-    ):
-        assert geheim not in text, geheim
-    assert diag["untereintraege"]["p1"]["title"] == GESCHWAERZT
-    assert diag["untereintraege"]["p1"]["data"]["schule"] == GESCHWAERZT
-    assert diag["untereintraege"]["p1"]["data"]["urlaubskalender"] == GESCHWAERZT
-    assert diag["ergebnis"]["raeume"]["r1"]["weckende"] == GESCHWAERZT
-    assert diag["ergebnis"]["raeume"]["r1"]["im_raum"] == GESCHWAERZT
-    assert diag["speicher"]["personen"]["p1"]["schul_nummer"] == "schule_1"
+    assert GESCHWAERZT not in json.dumps(diag, ensure_ascii=False)
+    person = diag["untereintraege"]["p1"]
+    assert person["title"] == "Vater"
+    assert person["data"]["schule"]["name"] == SCHULE["name"]
+    assert person["data"]["urlaubskalender"] == "calendar.urlaub_vater"
+    raum_daten = diag["untereintraege"]["r1"]
+    assert raum_daten["title"] == "Schlafzimmer"
+    assert raum_daten["data"]["bereich"] == "schlafzimmer_vater"
+    assert raum_daten["data"]["lichter"] == ["light.nachttisch_vater"]
+    assert raum_daten["data"]["lautsprecher"] == "media_player.sonos_vater"
+    assert diag["ergebnis"]["raeume"]["r1"]["weckende"] == ["Vater"]
+    assert diag["ergebnis"]["raeume"]["r1"]["personen"] == ["Vater"]
+    assert diag["speicher"]["personen"]["p1"]["schule"] == SCHLUESSEL
 
 
 async def test_diagnose_zeigt_urlaub_nur_heute_und_morgen(

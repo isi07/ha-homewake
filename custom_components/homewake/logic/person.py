@@ -191,6 +191,10 @@ class PersonErgebnis:
     grund_morgen: str | None
     # Aktive Ausnahme, die wegen E18 (ab Tagesende) nicht zählt.
     ausnahme_ignoriert: bool = False
+    # Licht/Radio-Wunsch je Tag für die Anzeige (Karte, E96): Profil des Tags,
+    # Ausnahme-Profil, wenn an dem Tag eine Ausnahme ansteht
+    licht_radio_heute: LichtRadio = field(default_factory=LichtRadio)
+    licht_radio_morgen: LichtRadio = field(default_factory=LichtRadio)
 
 
 def _vor(a: datetime, b: datetime) -> bool:
@@ -397,6 +401,10 @@ def berechne_person(
     else:
         status, grund, profil = wahl.plan.status, wahl.plan.grund, wahl.plan.profil
 
+    def wunsch(plan: Tagesplan, ausnahme: datetime | None) -> LichtRadio:
+        profil = Profil.AUSNAHME if ausnahme is not None else plan.profil
+        return eingaben.licht_radio.get(profil, LichtRadio())
+
     status_heute, grund_heute = _tag_anzeige(plan_heute, ausnahme_heute, inaktiv)
     status_morgen, grund_morgen = _tag_anzeige(plan_morgen, ausnahme_morgen, inaktiv)
 
@@ -422,6 +430,8 @@ def berechne_person(
         or (inaktiv and eingaben.ausnahme_aktiv),
         status_heute=status_heute,
         grund_heute=grund_heute,
+        licht_radio_heute=wunsch(plan_heute, ausnahme_heute),
+        licht_radio_morgen=wunsch(plan_morgen, ausnahme_morgen),
         status_morgen=status_morgen,
         grund_morgen=grund_morgen,
         ausnahme_ignoriert=(

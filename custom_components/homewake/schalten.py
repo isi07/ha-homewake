@@ -160,6 +160,15 @@ class Schalter:
             self._ausschalten_abbrechen(raum_id)
 
     @callback
+    def raum_weg(self, raum_id: str) -> None:
+        """Raum gelöscht: seine Einschalt-Versuche enden (E97).
+
+        Ein laufender Aus-Auftrag samt Timer bleibt: Was HomeWake
+        eingeschaltet hat, geht trotzdem aus (A2).
+        """
+        self._einschalten_abbrechen(raum_id)
+
+    @callback
     def _merken(self) -> None:
         """Aufträge speichern lassen, aber nicht mehr nach dem Entladen."""
         if not self._beendet:

@@ -110,7 +110,7 @@ async def test_raum_aus_bereich_schlaegt_geraete_vor(hass: HomeAssistant) -> Non
     assert daten["lautsprecher"] == "media_player.test_sonos"
     assert daten["zuordenbar"] is True
     assert (daten["klemm_beginn"], daten["klemm_ende"]) == (60, 60)
-    assert (daten["helligkeit"], daten["lautstaerke"], daten["dauer"]) == (100, 30, 45)
+    assert (daten["helligkeit"], daten["lautstaerke"], daten["dauer"]) == (100, 13, 45)
 
 
 async def test_raum_ohne_bereich_mit_eigenem_namen(hass: HomeAssistant) -> None:
@@ -369,3 +369,25 @@ async def test_zahlen_werden_als_ganzzahl_bzw_kommazahl_gespeichert(
     assert daten["klemm_beginn"] == 30
     assert isinstance(daten["klemm_beginn"], int)
     assert daten["elevation"] == -2.5
+
+
+async def test_licht_und_lautsprecher_werte_immer_sichtbar(hass: HomeAssistant) -> None:
+    """E99: Helligkeit, Sonnenstand und Lautstärke stehen immer im Dialog.
+
+    HA kann ein Feld nicht wieder ausblenden, wenn die letzte Lampe entfernt
+    wird (die leere Liste zählt als gefüllt); deshalb ohne Bedingung.
+    """
+    result = await starte(hass, haus(hass))
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"name": "Gästezimmer"}
+    )
+    for key in result["data_schema"].schema:  # type: ignore[union-attr]
+        if str(key) in ("helligkeit", "elevation", "lautstaerke"):
+            assert getattr(key, "visible", None) is None, str(key)
+    # Ohne Geräte werden die Werte trotzdem gespeichert
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        {"standard": STANDARD, "lichter": [], "helligkeit": 70, "lautstaerke": 20},
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert (result["data"]["helligkeit"], result["data"]["lautstaerke"]) == (70, 20)

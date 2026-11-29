@@ -20,6 +20,10 @@ const PERSON: Werte = {
       tagesende_heute: "2026-07-14T20:00:00+00:00",
       tagesbeginn_morgen: "2026-07-15T06:00:00+00:00",
       tagesende_morgen: "2026-07-15T19:00:00+00:00",
+      licht_heute: true,
+      radio_heute: false,
+      licht_morgen: false,
+      radio_morgen: true,
     },
   ],
   naechster_wecker: ["2026-07-15T06:00:00+00:00"],
@@ -38,10 +42,16 @@ const PERSON: Werte = {
 };
 
 const RAUM: Werte = {
-  weckzeit: ["2026-07-14T04:15:00+00:00", { quelle: "personen", personen: ["x"] }],
+  weckzeit: [
+    "2026-07-14T04:15:00+00:00",
+    { quelle: "personen", personen: ["x"], licht_geplant: true, radio_geplant: true },
+  ],
   tagesbeginn: ["2026-07-14T04:30:00+00:00"],
   tagesende: ["2026-07-14T19:30:00+00:00"],
-  weckzeit_morgen: ["2026-07-15T06:00:00+00:00"],
+  weckzeit_morgen: [
+    "2026-07-15T06:00:00+00:00",
+    { licht: true, licht_geplant: false, radio_geplant: false },
+  ],
   tagesbeginn_morgen: ["2026-07-15T06:00:00+00:00"],
   tagesende_morgen: ["2026-07-15T19:00:00+00:00"],
   wach: ["on", { wecken_bis: "2026-07-14T05:00:00+00:00" }],

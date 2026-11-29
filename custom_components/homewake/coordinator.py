@@ -65,7 +65,13 @@ from .const import (
     SUBENTRY_PERSON,
     SUBENTRY_RAUM,
 )
-from .logic.aktorik import AktorikEingaben, AktorikKonfig, Schaltplan, schaltplan
+from .logic.aktorik import (
+    AktorikEingaben,
+    AktorikKonfig,
+    Schaltplan,
+    geplant,
+    schaltplan,
+)
 from .logic.diagnose import als_json
 from .logic.eingabe import zeitplan_aus_daten
 from .logic.haus import (
@@ -114,6 +120,15 @@ ISSUE_ZEITPLAN = "zeitplan_ungueltig"  # + "_<Untereintrags-ID>" (E46)
 ISSUE_GERAET = "geraet_fehlt"  # + "_<Raum-ID>" (5.5)
 ISSUE_FAVORIT = "favorit_fehlt"  # + "_<Personen- oder Raum-ID>" (E56)
 ISSUE_OHNE_LISTE = "lautsprecher_ohne_liste"  # + "_<Raum-ID>" (E58, E61)
+# Hinweise, deren ID mit der ID einer Person bzw. eines Raums endet (E97)
+HINWEISE_PRO_UNTEREINTRAG = (
+    ISSUE_ZEITPLAN,
+    ISSUE_RAUM_VERLOREN,
+    ISSUE_KALENDER,
+    ISSUE_GERAET,
+    ISSUE_FAVORIT,
+    ISSUE_OHNE_LISTE,
+)
 # Reparatur-Hinweis erst nach dieser Ausfallzeit (kein Aufblitzen beim Start, E39)
 KALENDER_HINWEIS_NACH = timedelta(minutes=30)
 
@@ -131,6 +146,8 @@ def schul_hinweis_id(schluessel: str) -> str:
 
     Aus einem kurzen Hash statt der Kennung: HA hängt die Hinweis-IDs
     ungeschwärzt an die Diagnose an, und die Kennung verrät die Schule (E49).
+    Seit E94 steht die Schule ohnehin lesbar in der Diagnose; der Hash bleibt,
+    damit bestehende Hinweise (und ein „Ignorieren“) ihre ID behalten.
     """
     kurz = hashlib.sha256(schluessel.encode()).hexdigest()[:12]
     return f"{ISSUE_SCHULFERIEN}_{kurz}"
@@ -173,6 +190,9 @@ class HomeWakeCoordinator(DataUpdateCoordinator[HausErgebnis]):
         # der laufende Abruf und ob danach noch einmal gelesen werden soll (E45)
         self._urlaub_kalender: dict[str, str] = {}
         self._kalender_beobachtung: CALLBACK_TYPE | None = None
+        # Beobachtete Lautsprecher der Räume (Favoritenlisten, E33) und die Abmeldung
+        self._lautsprecher_beobachtet: list[str] = []
+        self._lautsprecher_beobachtung: CALLBACK_TYPE | None = None
         self._urlaub_abruf: asyncio.Task[None] | None = None
         self._urlaub_nochmal = False
         # Personen mit nicht lesbarem Kalender: seit wann; und die mit Hinweis
@@ -239,14 +259,7 @@ class HomeWakeCoordinator(DataUpdateCoordinator[HausErgebnis]):
             jahr = dt_util.now().year
             await self._feiertage_laden(ort, [jahr, jahr + 1])
         # Favoritenlisten folgen den Lautsprechern der Räume (E33).
-        if lautsprecher := sorted(
-            {e for sid in self._ids(SUBENTRY_RAUM) if (e := self.lautsprecher(sid))}
-        ):
-            self._abmelden.append(
-                async_track_state_change_event(
-                    self.hass, lautsprecher, self._lautsprecher_geaendert
-                )
-            )
+        self._lautsprecher_pflegen()
         self._abmelden.append(
             async_track_time_change(
                 self.hass,
@@ -287,12 +300,91 @@ class HomeWakeCoordinator(DataUpdateCoordinator[HausErgebnis]):
                 with contextlib.suppress(asyncio.CancelledError):
                     await abruf
         self._kalender_beobachten([])
+        self._lautsprecher_beobachten([])
         self.timer_abmelden()
         self._schalter.abmelden()
         while self._abmelden:
             self._abmelden.pop()()
         if self._geladen:
             await self._store.async_save(self._speicherdaten())
+
+    # ------------------------------------------------------------ Untereinträge
+
+    @callback
+    def untereintraege_weg(self, sids: Iterable[str]) -> None:
+        """Personen/Räume gelöscht: Hinweise und Gemerktes aufräumen (5.4, E97).
+
+        Gerät und Entities entfernt HA selbst, den Speicher schreibt der
+        nächste Lauf ohne sie. Personen eines gelöschten Raums setzt der
+        nächste Lauf auf „kein Raum“ (Hinweis, 5.5). In einem gelöschten Raum
+        enden laufende Einschalt-Versuche; ein Aus-Auftrag läuft weiter (A2).
+        """
+        for sid in sids:
+            for art in HINWEISE_PRO_UNTEREINTRAG:
+                ir.async_delete_issue(self.hass, DOMAIN, f"{art}_{sid}")
+            gemerkt: list[dict[str, Any]] = [
+                self._bedienung,
+                self._zustaende,
+                self._urlaub,
+                self._raum_zustaende,
+                self._standard_favorit,
+                self._kalender_fehler,
+                self._geraet_fehlt,
+                self._favorit_fehlt,
+            ]
+            for werte in gemerkt:
+                werte.pop(sid, None)
+            for menge in (
+                self._kalender_hinweis,
+                self._ungueltig,
+                self._raum_hinweis,
+                self._schule_ungueltig,
+            ):
+                menge.discard(sid)
+            self._schalter.raum_weg(sid)
+
+    @callback
+    def hinweise_umbenennen(self, sid: str, alt: str, neu: str) -> None:
+        """Hinweise eines umbenannten Untereintrags mit dem neuen Namen zeigen (E97).
+
+        Dieselbe Hinweis-ID wird neu angelegt; ein „Ignorieren“ bleibt so
+        erhalten. Hinweise anderer, die den Namen nennen (Favorit einer Person
+        im umbenannten Raum), beschriftet der nächste Lauf neu.
+        """
+        registry = ir.async_get(self.hass)
+        for art in HINWEISE_PRO_UNTEREINTRAG:
+            issue_id = f"{art}_{sid}"
+            issue = registry.async_get_issue(DOMAIN, issue_id)
+            if (
+                issue is None
+                or not issue.active
+                or issue.severity is None
+                or issue.translation_key is None
+            ):
+                continue
+            alte = issue.translation_placeholders or {}
+            neue = {
+                schluessel: neu
+                if schluessel in ("name", "person", "raum") and wert == alt
+                else wert
+                for schluessel, wert in alte.items()
+            }
+            if neue == alte:
+                continue
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                issue_id,
+                breaks_in_ha_version=issue.breaks_in_ha_version,
+                config_entry_id=issue.config_entry_id,
+                data=issue.data,
+                is_fixable=bool(issue.is_fixable),
+                is_persistent=issue.is_persistent,
+                learn_more_url=issue.learn_more_url,
+                severity=issue.severity,
+                translation_key=issue.translation_key,
+                translation_placeholders=neue,
+            )
 
     # ------------------------------------------------------------ Rechnen
 
@@ -502,14 +594,16 @@ class HomeWakeCoordinator(DataUpdateCoordinator[HausErgebnis]):
             titel = subentries[sid].title if sid in subentries else sid
             _LOGGER.info("Hinweis „Favorit fehlt“ für %s erledigt", titel)
         for sid, (schluessel, platzhalter) in fehlend.items():
-            if self._favorit_fehlt.get(sid) == platzhalter:
+            if (alt := self._favorit_fehlt.get(sid)) == platzhalter:
                 continue
             self._favorit_fehlt[sid] = platzhalter
-            _LOGGER.warning(
-                "Favorit %s von %s fehlt in der Favoritenliste des Lautsprechers",
-                platzhalter["favorit"],
-                subentries[sid].title,
-            )
+            # Nur ein umbenannter Raum/eine umbenannte Person: neu beschriften (E97)
+            if alt is None or alt["favorit"] != platzhalter["favorit"]:
+                _LOGGER.warning(
+                    "Favorit %s von %s fehlt in der Favoritenliste des Lautsprechers",
+                    platzhalter["favorit"],
+                    subentries[sid].title,
+                )
             ir.async_create_issue(
                 self.hass,
                 DOMAIN,
@@ -708,6 +802,7 @@ class HomeWakeCoordinator(DataUpdateCoordinator[HausErgebnis]):
             if rid in ungueltig or (rid in raeume and raeume[rid].personen_zuordenbar)
         }
         jetzt = dt_util.now()
+        self._lautsprecher_pflegen()
         self._feiertage_pflegen(jetzt)
         self._urlaub_pflegen()
         self._schulferien_pflegen(jetzt)
@@ -762,8 +857,11 @@ class HomeWakeCoordinator(DataUpdateCoordinator[HausErgebnis]):
 
         Sonnenhöhe und Quellen des Lautsprechers werden nur gelesen,
         geschaltet wird in einer eigenen Aufgabe. Ein Fehler hier (z. B.
-        beschädigte Raumdaten) wird geloggt und stört den Lauf nicht.
+        beschädigte Raumdaten) wird geloggt und stört den Lauf nicht. Ist der
+        Raum inzwischen gelöscht (Nachholen nach dem Start), passiert nichts.
         """
+        if raum_id not in self.config_entry.subentries:
+            return
         jetzt = dt_util.now()
         try:
             plan = self._schaltplan(raum_id, raum, jetzt)
@@ -776,23 +874,36 @@ class HomeWakeCoordinator(DataUpdateCoordinator[HausErgebnis]):
         if plan is not None:
             self._schalter.wecken(raum_id, plan)
 
+    def _aktorik_konfig(self, raum_id: str) -> AktorikKonfig:
+        """Geräte und Werte eines Raums für die Aktorik (3.7)."""
+        daten = self.config_entry.subentries[raum_id].data
+        return AktorikKonfig(
+            lichter=tuple(daten.get(CONF_LICHTER) or ()),
+            helligkeit=int(daten.get(CONF_HELLIGKEIT, 100)),
+            elevation=float(daten.get(CONF_ELEVATION, -3.0)),
+            dauer=timedelta(minutes=daten.get(CONF_DAUER, 45)),
+            lautsprecher=self.lautsprecher(raum_id),
+            lautstaerke=int(daten.get(CONF_LAUTSTAERKE, 13)),
+        )
+
+    def geplant(self, raum_id: str, *, licht: bool, radio: bool) -> tuple[bool, bool]:
+        """Ob beim Wecken eines Raums Licht bzw. Radio geschaltet wird (E96).
+
+        Ein gerade gelöschter Raum (Entities noch nicht abgeräumt) plant nichts.
+        """
+        if raum_id not in self.config_entry.subentries:
+            return False, False
+        return geplant(self._aktorik_konfig(raum_id), licht=licht, radio=radio)
+
     def _schaltplan(
         self, raum_id: str, raum: RaumErgebnis, jetzt: datetime
     ) -> Schaltplan | None:
         """Schaltplan eines Raums aus Konfiguration und aktuellen Gerätedaten."""
         if raum.geweckt_um is None:
             return None
-        daten = self.config_entry.subentries[raum_id].data
         return schaltplan(
             AktorikEingaben(
-                konfig=AktorikKonfig(
-                    lichter=tuple(daten.get(CONF_LICHTER) or ()),
-                    helligkeit=int(daten.get(CONF_HELLIGKEIT, 100)),
-                    elevation=float(daten.get(CONF_ELEVATION, -3.0)),
-                    dauer=timedelta(minutes=daten.get(CONF_DAUER, 45)),
-                    lautsprecher=self.lautsprecher(raum_id),
-                    lautstaerke=int(daten.get(CONF_LAUTSTAERKE, 30)),
-                ),
+                konfig=self._aktorik_konfig(raum_id),
                 licht=raum.licht,
                 radio=raum.radio,
                 favorit=raum.favorit,
@@ -1500,6 +1611,22 @@ class HomeWakeCoordinator(DataUpdateCoordinator[HausErgebnis]):
         liste = state.attributes.get("source_list") if state else None
         return [str(q) for q in liste] if isinstance(liste, list) else []
 
+    def favoriten_fuer_person(self, person_id: str) -> list[str]:
+        """Favoriten-Auswahl einer Person (E33, E95).
+
+        Hat ihr Raum einen Lautsprecher, dessen Liste. Sonst (kein Raum oder
+        Raum ohne Lautsprecher) die Listen aller Raum-Lautsprecher, Räume nach
+        Namen, ohne Doppelte.
+        """
+        raum = self.raum_id(person_id)
+        if self.lautsprecher(raum) is not None:
+            return self.quellen(raum)
+        subentries = self.config_entry.subentries
+        raeume = sorted(
+            self._ids(SUBENTRY_RAUM), key=lambda rid: subentries[rid].title.casefold()
+        )
+        return list(dict.fromkeys(q for rid in raeume for q in self.quellen(rid)))
+
     def standard_favorit(self, raum_id: str) -> str | None:
         """Standard-Favorit eines Raums (Bedienung, E33)."""
         return self._standard_favorit.get(raum_id)
@@ -1511,6 +1638,32 @@ class HomeWakeCoordinator(DataUpdateCoordinator[HausErgebnis]):
         self._standard_favorit[raum_id] = favorit
         await self.async_refresh()
         await self._store.async_save(self._speicherdaten())
+
+    @callback
+    def _lautsprecher_pflegen(self) -> None:
+        """Beobachtung der Lautsprecher an die Räume anpassen (E33, E97).
+
+        Läuft in jedem Lauf; neu angemeldet wird nur, wenn sich die Menge der
+        Lautsprecher geändert hat (Raum neu oder gelöscht, Lautsprecher
+        gewechselt).
+        """
+        lautsprecher = sorted(
+            {e for sid in self._ids(SUBENTRY_RAUM) if (e := self.lautsprecher(sid))}
+        )
+        if lautsprecher != self._lautsprecher_beobachtet:
+            self._lautsprecher_beobachten(lautsprecher)
+
+    @callback
+    def _lautsprecher_beobachten(self, lautsprecher: list[str]) -> None:
+        """Zustandsänderungen der Lautsprecher beobachten (neu anmelden)."""
+        if self._lautsprecher_beobachtung is not None:
+            self._lautsprecher_beobachtung()
+            self._lautsprecher_beobachtung = None
+        self._lautsprecher_beobachtet = lautsprecher
+        if lautsprecher and not self._beendet:
+            self._lautsprecher_beobachtung = async_track_state_change_event(
+                self.hass, lautsprecher, self._lautsprecher_geaendert
+            )
 
     @callback
     def _lautsprecher_geaendert(self, event: Event[EventStateChangedData]) -> None:
@@ -1569,35 +1722,20 @@ class HomeWakeCoordinator(DataUpdateCoordinator[HausErgebnis]):
     # ------------------------------------------------------------ Diagnose
 
     def diagnose(self) -> dict[str, Any]:
-        """Stand für die Diagnose-Datei (ungeschwärzt; das macht diagnostics.py).
+        """Stand für die Diagnose-Datei (E49, E94).
 
-        Vom Urlaub nur heute und morgen (was der Lauf nutzt). Schulen stehen
-        nur unter einer laufenden Nummer, weil ihre Kennung den Ort verrät.
-        Die Namen der Personen im Raum heißen hier ``im_raum``, damit sie
-        geschwärzt werden können, ohne den Abschnitt „personen“ zu treffen.
+        Vom Urlaub nur heute und morgen (was der Lauf nutzt); alles andere,
+        auch Namen, Geräte und Schulen, steht lesbar darin.
         """
         heute = dt_util.now().date()
         tage = {heute.isoformat(), (heute + timedelta(days=1)).isoformat()}
-        nummer = {
-            schluessel: f"schule_{i}"
-            for i, schluessel in enumerate(sorted(self.schulen()), start=1)
-        }
         speicher = self._speicherdaten()
         for sid, person in speicher["personen"].items():
-            # Welche Person welche (anonyme) Schule hat
-            schule = self._schule(sid)
-            person["schul_nummer"] = nummer.get(schule) if schule else None
+            person["schule"] = self._schule(sid)
             person["urlaub"] = {
                 tag: wert for tag, wert in person["urlaub"].items() if tag in tage
             }
-        speicher["schulferien"] = {
-            nummer[schluessel]: daten
-            for schluessel, daten in speicher["schulferien"].items()
-        }
         ergebnis = als_json(self.data) if self.data is not None else None
-        if ergebnis is not None:
-            for raum in ergebnis["raeume"].values():
-                raum["im_raum"] = raum.pop("personen")
         entry = self.config_entry
         return {
             "eintrag": {
@@ -1634,12 +1772,13 @@ class HomeWakeCoordinator(DataUpdateCoordinator[HausErgebnis]):
                 "hinweis": sorted(self._kalender_hinweis),
             },
             "schulen": {
-                name: {
+                schluessel: {
+                    "name": name,
                     "versucht": als_json(self._schul_versucht.get(schluessel)),
                     "fehler_seit": als_json(self._schul_fehler.get(schluessel)),
                     "hinweis": schluessel in self._schul_hinweis,
                 }
-                for schluessel, name in nummer.items()
+                for schluessel, name in self.schulen().items()
             },
             "hinweise": {
                 "raum_verloren": sorted(self._raum_hinweis),

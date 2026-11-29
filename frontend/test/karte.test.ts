@@ -129,6 +129,13 @@ describe("Person", () => {
     expect(tage[1]?.querySelector(".ereignis.naechster")?.textContent).toContain(
       "08:00",
     );
+    // Licht-Symbol heute, Radio-Symbol morgen (Wunsch der Person, E96)
+    const symbol = (i: number) =>
+      [...(tage[i]?.querySelectorAll(".symbol") ?? [])].map((s) =>
+        s.getAttribute("title"),
+      );
+    expect(symbol(0)).toEqual(["Licht beim Wecken"]);
+    expect(symbol(1)).toEqual(["Radio beim Wecken"]);
     // Kopf mit Wochentag und Datum in HA-Zeitzone
     expect(tage[0]?.querySelector(".datum")?.textContent).toContain("14.07.");
   });
@@ -198,10 +205,25 @@ describe("Raum", () => {
     expect(root(el).querySelectorAll(".tag .ereignis")).toHaveLength(6);
   });
 
+  it("zeigt Licht/Radio beim Wecker und wach in der Liste (E96)", async () => {
+    const el = await karte(fakeHass(), { objekt: "r1" });
+    const tage = root(el).querySelectorAll(".tag");
+    const symbole = (i: number) =>
+      [...(tage[i]?.querySelectorAll(".ereignis .symbol") ?? [])].map((s) =>
+        s.getAttribute("aria-label"),
+      );
+    expect(symbole(0)).toEqual(["Licht beim Wecken", "Radio beim Wecken"]);
+    expect(symbole(1)).toEqual([]);
+    // nur beim Wecker, nicht bei Tagesbeginn/-ende
+    expect(tage[0]?.querySelectorAll(".symbol")).toHaveLength(2);
+    expect(text(el, ".werte .wach")).toBe("Wach/Schläft wach");
+  });
+
   it("Raum ohne Personen, schläft, Nacht", async () => {
     const el = await karte(fakeHass(), { objekt: "r2" });
     expect(text(el, ".pille")).toBe("schläft");
     expect(text(el, ".werte")).toContain("Nacht");
+    expect(text(el, ".werte .wach")).toBe("Wach/Schläft schläft");
     expect(text(el, ".personen")).toContain("niemand");
     expect(root(el).querySelector(".favorit")).toBeNull();
   });
@@ -247,6 +269,9 @@ describe("Zahnrad und Sprache", () => {
     const el = await karte(hass);
     expect(text(el, ".pille")).toBe("awake");
     expect(text(el, ".profil")).toContain("Schedule");
+    expect(root(el).querySelector(".symbol")?.getAttribute("title")).toBe(
+      "Light when waking up",
+    );
   });
 
   it("unbekannte Sprache fällt auf Englisch zurück", async () => {

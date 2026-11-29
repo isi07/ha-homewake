@@ -144,7 +144,7 @@ Wochenende (Samstag, Sonntag) gilt für alle gleich.
 | Zeitplan-Licht, Zeitplan-Radio | `switch` | gilt, wenn die eigene Zeit des Wochentags gilt |
 | Standard-Licht, Standard-Radio | `switch` | gilt, wenn die Standard-Zeile gilt |
 | Ausnahme-Licht, Ausnahme-Radio | `switch` | gilt, wenn eine Ausnahme aktiv ist |
-| Radio-Favorit | `select` | „kein Favorit“ oder eine Quelle/ein Favorit des Lautsprechers im Raum der Person; die Auswahl passt sich Raum und Favoritenliste an (E33) |
+| Radio-Favorit | `select` | „kein Favorit“ oder eine Quelle/ein Favorit des Lautsprechers im Raum der Person; ohne Raum oder in einem Raum ohne Lautsprecher die Favoriten aller Raum-Lautsprecher (Räume nach Namen, ohne Doppelte, E95). Die Auswahl passt sich Raum und Favoritenlisten an (E33); ein gewählter Favorit bleibt als Option stehen |
 
 **Ausgabe** (Sensoren)
 
@@ -152,7 +152,7 @@ Wochenende (Samstag, Sonntag) gilt für alle gleich.
 |---|---|---|
 | Nächster Wecker | `sensor` (timestamp) | |
 | Nächstes Tagesende | `sensor` (timestamp) | |
-| Status | `sensor` (enum) | Ausnahme, Urlaub, Schulferien, Feiertag, Wochenende, Werktag, Inaktiv. Attribute: Grund (Wochentag bzw. `kein_raum` als übersetzter Schlüssel, Feiertags- und Ferienname als Text, E48), Licht/Radio fürs nächste Wecken, Kandidat heute/morgen, Tagesbeginn und Tagesende heute und morgen (E16; Tagesbeginn inkl. Ausnahme, heute nach dem Wecken der tatsächliche Weckzeitpunkt). Status und Grund je Tag: `status_heute`, `grund_heute`, `status_morgen`, `grund_morgen` (E70). Mit Schule zusätzlich `schule` (vollständiger Auswahlweg mit Schule, E44), `schulferien` (geladene heutige und künftige Ferien mit Name, Beginn, Ende) und `schulferien_stand` (letzter erfolgreicher Abruf); diese drei werden nicht im Verlauf aufgezeichnet |
+| Status | `sensor` (enum) | Ausnahme, Urlaub, Schulferien, Feiertag, Wochenende, Werktag, Inaktiv. Attribute: Grund (Wochentag bzw. `kein_raum` als übersetzter Schlüssel, Feiertags- und Ferienname als Text, E48), Licht/Radio fürs nächste Wecken, Kandidat heute/morgen, Tagesbeginn und Tagesende heute und morgen (E16; Tagesbeginn inkl. Ausnahme, heute nach dem Wecken der tatsächliche Weckzeitpunkt). Status und Grund je Tag: `status_heute`, `grund_heute`, `status_morgen`, `grund_morgen` (E70). Licht/Radio-Wunsch je Tag aus dem Profil des Tags (Ausnahme-Profil, wenn an dem Tag eine Ausnahme ansteht): `licht_heute`, `radio_heute`, `licht_morgen`, `radio_morgen` (E96), auch ohne Raum. Mit Schule zusätzlich `schule` (vollständiger Auswahlweg mit Schule, E44), `schulferien` (geladene heutige und künftige Ferien mit Name, Beginn, Ende) und `schulferien_stand` (letzter erfolgreicher Abruf); diese drei werden nicht im Verlauf aufgezeichnet |
 | Wach | `binary_sensor` | |
 
 ### 3.7 Raum
@@ -171,10 +171,11 @@ Wochenende (Samstag, Sonntag) gilt für alle gleich.
 | Licht-Elevations-Schwelle (°) | – | -3 |
 | Licht/Radio-Dauer (Minuten) | – | 45 |
 | Lautsprecher | nein | |
-| Lautstärke (%) | – | 30 |
+| Lautstärke (%) | – | 13 (E100) |
 
-Licht- und Lautsprecher-Felder erscheinen im Dialog nur, wenn Lichter bzw. ein Lautsprecher gewählt
-sind (bedingte Felder, HA 2026.11).
+Helligkeit, Elevations-Schwelle und Lautstärke stehen immer im Dialog und wirken nur mit Lichtern
+bzw. Lautsprecher (E99). Bedingte Felder (HA 2026.11) blenden sie nicht wieder aus, wenn die letzte
+Lampe entfernt wird, weil eine leere Liste als gefüllt zählt.
 
 **Bedienung**
 
@@ -187,10 +188,10 @@ sind (bedingte Felder, HA 2026.11).
 
 | Entity | Typ | Inhalt |
 |---|---|---|
-| Weckzeit | `sensor` (timestamp) | heute, roh, Basis für die Dawn-Klemmung. Attribute: Personen (live), Weckende, Licht, Radio, Favorit, Quelle (Personen/Standardplan); alle außer Personen frieren mit der Weckzeit ein (E47) |
+| Weckzeit | `sensor` (timestamp) | heute, roh, Basis für die Dawn-Klemmung. Attribute: Personen (live), Weckende, Licht, Radio (Wunsch der Weckenden), `licht_geplant`, `radio_geplant` (Wunsch und Lampe bzw. Lautsprecher im Raum, E96), Favorit, Quelle (Personen/Standardplan); alle außer Personen und den geplanten Werten frieren mit der Weckzeit ein (E47) |
 | Tagesbeginn | `sensor` (timestamp) | heute, an Dawn geklemmt |
 | Tagesende | `sensor` (timestamp) | heute, an Dusk geklemmt |
-| Weckzeit morgen | `sensor` (timestamp) | morgen, roh (E22) |
+| Weckzeit morgen | `sensor` (timestamp) | morgen, roh (E22). Attribute: Licht, Radio (Wunsch der Weckenden von morgen), `licht_geplant`, `radio_geplant` (E96) |
 | Tagesbeginn morgen | `sensor` (timestamp) | morgen, an Dawn von morgen geklemmt (E22) |
 | Tagesende morgen | `sensor` (timestamp) | morgen, an Dusk von morgen geklemmt (E22) |
 | Wach | `binary_sensor` | Attribut `wecken_bis`: Aus-Zeitpunkt, solange ein Wecken läuft (E64) |
@@ -198,7 +199,10 @@ sind (bedingte Felder, HA 2026.11).
 
 Die Sensoren für heute zeigen immer den heutigen Tag und frieren nach Erreichen bis Mitternacht
 ein (4.5, E21). Zusammengefasst wird pro Tag (E22): früheste Person gewinnt, frühestes Tagesende
-gilt; ohne Personen der Standardplan. Der Aus-Zeitpunkt für Licht/Radio läuft intern statt als
+gilt; ohne Personen der Standardplan (dann ohne Licht/Radio). Licht/Radio kommen heute von den
+weckenden Personen, deren nächster Wecker diese Weckzeit ist; morgen von den weckenden Personen
+mit ihrem Wunsch für morgen, auch solange ihr nächster Wecker noch heute ist (E96, E101).
+Geschaltet wird mit dem angekündigten Wecken (4.5). Der Aus-Zeitpunkt für Licht/Radio läuft intern statt als
 `timer`-Entity und wird gespeichert, damit er einen HA-Neustart übersteht (E12).
 
 ### 3.8 Namen und IDs
@@ -212,8 +216,13 @@ gilt; ohne Personen der Standardplan. Der Aus-Zeitpunkt für Licht/Radio läuft 
   HA-Sprache aus den deutschen Namen, Umlaute als einzelner Buchstabe, z. B.
   `sensor.person_1_nachster_wecker`, `binary_sensor.schlafzimmer_tag`. HomeWake gibt keine eigene
   `object_id` vor und ordnet Raum-Geräte keinem HA-Bereich zu (E36).
-- Bestehende Entity-IDs ändern sich nicht von selbst. Umbenennen in der UI (Gerät oder Entity) ist
-  jederzeit möglich; HA erledigt das ohne Entfernen und Neuanlegen.
+- **Umbenennen einer Person/eines Raums in HomeWake** ändert den Gerätenamen und die Entity-IDs,
+  die noch mit dem automatisch erzeugten Teil aus dem alten Namen beginnen:
+  `<domain>.<alter_name>_…` → `<domain>.<neuer_name>_…`, auch bei deaktivierten Entities (E97).
+  Selbst geänderte IDs, IDs mit Bereich davor und IDs, deren neuer Name schon vergeben ist,
+  bleiben (Hinweis im Log). Hat der Nutzer dem Gerät in HA einen eigenen Namen gegeben, bleiben
+  der sichtbare Name und die Entity-IDs (E98). HA ändert die ID ohne Entfernen und Neuanlegen.
+- Umbenennen in der HA-UI (Gerät oder Entity) ist jederzeit möglich; HomeWake ändert daran nichts.
 - **`unique_id` = `<Untereintrags-ID>_<Schlüssel>`**, z. B. `01J…_naechster_wecker`. Sie ändert
   sich nie, auch nicht beim Umbenennen.
 - Geräte werden über `DeviceInfo` angelegt, Typ „Dienst“.
@@ -368,7 +377,7 @@ Wie die reine Fachlogik (`logic/`) mit Home Assistant verbunden wird (E29–E34)
 
 ### 5.2 Wann gerechnet wird
 
-- beim Start und nach jedem Neuladen,
+- beim Start (auch nach einem Neuladen),
 - zur **„nächsten Änderung“** über einen genauen Timer (`async_track_point_in_utc_time`; HAs
   eingebautes Intervall rundet und taugt nicht als Wecker),
 - bei Änderungen von außen (Bedienelemente, Konfiguration, HA-Zeitzone/Standort),
@@ -376,9 +385,10 @@ Wie die reine Fachlogik (`logic/`) mit Home Assistant verbunden wird (E29–E34)
 - nach jedem fertigen Hintergrund-Abruf (Urlaub, nachgeladene Feiertage, Schulferien; E41, E45).
 
 Gelesen werden die Urlaubskalender beim Start, im Sicherheitslauf, um 00:00, bei geändertem
-Kalender einer Person und bei jeder Zustandsänderung einer Kalender-Entity (E45). Timer,
-Sicherheitslauf, Mitternachts-Anlass und Kalender-Beobachtung werden beim Entladen abgemeldet,
-laufende Abrufe abgebrochen.
+Kalender einer Person und bei jeder Zustandsänderung einer Kalender-Entity (E45). Die
+Beobachtung der Lautsprecher (Favoritenlisten, E33) passt jeder Lauf an die Lautsprecher der Räume
+an. Timer, Sicherheitslauf, Mitternachts-Anlass, Kalender- und Lautsprecher-Beobachtung werden
+beim Entladen abgemeldet, laufende Abrufe abgebrochen.
 
 ### 5.3 Speicher
 
@@ -395,15 +405,28 @@ HomeWake gelöscht, wird auch die Datei entfernt (`async_remove_entry`).
   `config_subentry_id` angelegt.
 - Der Zeitplan steht im `data` des Untereintrags in Dialogform
   (`{"standard": {"beginn": "06:30:00", "ende": "22:00:00"}, "montag": {...}, "dienstag": {}}`).
+- **Änderungen an Personen und Räumen laden HomeWake nicht neu** (E97); die übrigen Entities
+  bleiben die ganze Zeit verfügbar. Der Update-Listener vergleicht Typ, Titel, Lautsprecher und
+  „Lichter vorhanden“ jedes Untereintrags mit dem gemerkten Stand (vor dem ersten `await`, damit
+  schnell aufeinander folgende Änderungen nichts doppelt tun). Nur Werte geändert (auch am Haus)
+  → neu rechnen. Sonst: Gelöschte aufräumen, Umbenannte umbenennen, neu rechnen und dann das
+  Dispatcher-Signal `homewake_struktur_<Eintrag>` senden, auf das jede Plattform ihre Entities
+  abgleicht. Neue Entities haben so beim Anlegen schon ihre Werte. Einzige Ausnahme: Kommt eine
+  Strukturänderung, während HomeWake noch einrichtet, wird nach dem Einrichten einmal neu
+  geladen, damit sie nicht verloren geht.
+- **Abgleich pro Plattform** (`entities_abgleichen` in `entity.py`): legt fehlende Entities mit
+  `config_subentry_id` an (neue Person, neuer Raum, Taste „Wecken beenden“ beim ersten Licht oder
+  Lautsprecher, Auswahl „Standard-Favorit“ beim ersten Lautsprecher) und entfernt
+  Registry-Einträge der Plattform, die ein Untereintrag nicht mehr haben soll, auch solche von vor
+  einem Neustart.
 - **Entfernen einer Person/eines Raums:** HA entfernt Gerät und Entities dieses Untereintrags
-  selbst. HomeWake lädt neu, entfernt verwaiste Einträge aus seinem Speicher und setzt Personen
-  eines entfernten Raums auf „kein Raum“ (Hinweis, 5.5). Ein laufender Aus-Auftrag eines
-  gelöschten Raums läuft weiter.
-- **Wegfallende Entities innerhalb eines Untereintrags** (z. B. Lautsprecher entfernt → keine
-  Favoriten-Auswahl mehr): HomeWake vergleicht beim Einrichten die Registry mit den tatsächlich
-  angelegten Entities und entfernt übrige Einträge selbst.
-- Neue oder umbenannte Untereinträge laden die Integration neu (Entities kurz „nicht
-  verfügbar“, Zustand bleibt). Reine Wertänderungen rechnen nur neu.
+  selbst. HomeWake entfernt dessen Hinweise und alles dazu Gemerkte; der nächste Lauf speichert
+  ohne ihn und setzt Personen eines entfernten Raums auf „kein Raum“ (Hinweis, 5.5). In einem
+  gelöschten Raum enden laufende Einschalt-Versuche, ein laufender Aus-Auftrag läuft weiter
+  (E98). Versuche anderer Räume laufen bei jeder Änderung weiter.
+- **Umbenennen:** Gerätename und Entity-IDs wie in 3.8. Bestehende Hinweise des Untereintrags
+  bekommen den neuen Namen (dieselbe ID, ein „Ignorieren“ bleibt, E98), „Favorit fehlt“ einer
+  Person im umbenannten Raum ebenso. Die Raum-Auswahl der Personen zeigt den neuen Raumnamen.
 
 ### 5.5 Hinweise unter „Reparaturen“
 
@@ -414,7 +437,7 @@ HomeWake gelöscht, wird auch die Datei entfernt (`async_remove_entry`).
 | Zeitplan einer Person oder eines Raums nicht lesbar (beschädigte Daten, E46) | Hinweis pro Untereintrag; die Person bzw. der Raum ist nicht verfügbar, Personen eines solchen Raums behalten ihn. Eine Person mit kaputtem Zeitplan wird gar nicht gerechnet, ihr Raum wird also auch erst nach der Reparatur geprüft. Verschwindet, sobald der Zeitplan wieder gilt oder der Untereintrag gelöscht wird; über Neustarts bleibt derselbe Hinweis (ein „Ignorieren“ hält). |
 | Urlaubskalender einer Person länger als 30 Minuten nicht lesbar (E39) | Hinweis pro Person mit Kalendername; bis dahin und danach gilt der zuletzt gelesene Urlaub (höchstens heute und morgen, E38). Verschwindet, sobald der Kalender wieder lesbar ist, aus der Person entfernt oder die Person gelöscht wird. |
 | Gerät eines Raums (Licht, Lautsprecher) fehlt in HA oder ist deaktiviert (E55) | Hinweis pro Raum; wird in jedem Lauf geprüft und verschwindet also bis zu 10 min nach dem Wiederkommen des Geräts |
-| Gewählter Radio-Favorit steht nicht mehr in der Liste des Lautsprechers (E56) | Hinweis; gespielt wird der nächste passende Favorit (4.7) |
+| Gewählter Radio-Favorit steht nicht mehr in der Liste des Lautsprechers (E56) | Hinweis; gespielt wird der nächste passende Favorit (4.7). Bei Personen nur geprüft, wenn ihr Raum einen Lautsprecher hat (E95) |
 | Lautsprecher eines Raums meldet beim Wecken bis zum Ende der Versuche keine Favoritenliste, das Radio bleibt stumm (E58, E61) | Hinweis pro Raum mit dem Lautsprecher; verschwindet, sobald der Lautsprecher eine Liste meldet, der Raum einen anderen oder keinen Lautsprecher hat oder gelöscht wird. Ist der Lautsprecher gerade nicht verfügbar, bleibt der Hinweis. |
 
 ### 5.6 Dashboard-Karte
@@ -423,15 +446,21 @@ Eigene Karte `custom:homewake-card` (E59, E62–E80): Quellcode in `frontend/` (
 gebaut nach `custom_components/homewake/frontend/homewake-card.js` und von HomeWake beim Start
 selbst angemeldet (E66–E69). Sie zeigt eine Person oder einen Raum mit heute/morgen und bedient
 nur über Standard-Aktionen (`switch`, `time`, `select`, `button`); sie rechnet selbst nichts.
+Beim Wecker heute/morgen stehen Symbole für Licht und Radio: bei Personen aus `licht_heute` …
+am Status-Sensor (Wunsch), bei Räumen aus `licht_geplant`/`radio_geplant` an den
+Weckzeit-Sensoren (E96). Die Raumansicht zeigt wach/schläft auch in der Werteliste.
 Einzelheiten zur Bedienung stehen in der README.
 
 ### 5.7 Diagnose
 
-*HomeWake → ⋮ → Diagnose herunterladen* (`diagnostics.py`, E49): Eintrag und Untereinträge,
-Speicher, letztes Ergebnis, ob der letzte Lauf geklappt hat und der Timer steht, geladene und
-gescheiterte Feiertagsjahre, Kalender-Ausfälle, Schul-Abrufe, Schalt-Aufträge und gemeldete
-Hinweise. Geschwärzt werden Namen von Personen und Räumen, Urlaubskalender, Schule, HA-Bereich,
-Lichter und Lautsprecher; vom Urlaub stehen nur heute und morgen darin (E49).
+*HomeWake → ⋮ → Diagnose herunterladen* (`diagnostics.py`, E49, E94): Eintrag und
+Untereinträge, Speicher, letztes Ergebnis, ob der letzte Lauf geklappt hat und der Timer steht,
+geladene und gescheiterte Feiertagsjahre, Kalender-Ausfälle, Schul-Abrufe (pro Schule unter
+`<anbieter>:<kennung>` mit Namen), Schalt-Aufträge und gemeldete Hinweise. Namen von Personen
+und Räumen, Bereiche, Lichter, Lautsprecher, die Entity-ID des Urlaubskalenders und die Schule
+stehen lesbar darin, damit die Datei bei der Fehlersuche hilft (E94); die README rät, sie vor dem
+öffentlichen Teilen zu prüfen. Vom Urlaub stehen nur heute und morgen darin (E49). Die ID des
+Hinweises „Schulferien veraltet“ bleibt ein Hash der Schul-Kennung.
 
 ## 6. Bekannte Grenzen und offene Punkte
 
@@ -451,6 +480,10 @@ Bekannte Grenzen (bewusst so, kein Fehler):
   „Lautsprecher ohne Favoritenliste“ (5.5).
 - **Wecken beenden** überspringt kein künftiges Wecken. Das Ausschalten eines nicht erreichbaren
   Geräts kann nach dem Druck bis 15 min weiterlaufen; ein neues Wecken in dieser Zeit bricht es ab.
+- **Umbenennen von Personen/Räumen** (E97): Automationen, Skripte und Dashboards, die eine alte
+  Entity-ID nutzen, passt HomeWake nicht an. Der Zustand der Raum-Auswahl ist der Raumname;
+  Automationen, die auf den alten Namen prüfen, greifen danach nicht mehr. Steht vor der ID ein
+  Bereich oder hat der Nutzer das Gerät in HA selbst benannt, bleibt die ID beim alten Namen.
 - **Speichern nach dem Wecken:** Fällt HA genau zwischen Wecken und Speichern aus, kann nach dem
   Neustart innerhalb der 15 Minuten (E28) noch einmal geschaltet werden (Folgen gering).
 - **Status nach der Ausnahme:** Nach dem Wecken durch die Ausnahme zeigt `status_heute` wieder den
@@ -464,6 +497,13 @@ Bekannte Grenzen (bewusst so, kein Fehler):
   Standardzeit der Ausnahme nur über „Ausnahme aus“ (E77). Fehlermeldungen kommen in der
   Server-Sprache von HA (E76), die Fehlerzeile gilt für die ganze Karte. In sehr schmalen Karten
   wird der Name stark gekürzt. Native Auswahllisten sehen je nach Browser anders aus (E74).
+  Das Licht-Symbol eines Raums sagt nicht voraus, ob das Licht wegen der Sonnenhöhe aus bleibt;
+  das Symbol einer Person zeigt nur ihren Wunsch, auch wenn eine frühere Person den Raum weckt
+  (E96). „Geplant“ rechnet mit der aktuellen Raum-Konfiguration, auch für heute nach dem Wecken
+  (Lampe danach entfernt → kein Symbol mehr), und ohne Blick darauf, ob das Gerät erreichbar
+  ist. In sehr schmalen Karten (ca. 230 px) kürzt die Karte „Wecker“ neben den Symbolen. Nach
+  dem Wecken durch eine Ausnahme zeigt heute wieder den Wunsch des Plan-Profils (wie
+  `status_heute`, E70).
 
 Offen:
 

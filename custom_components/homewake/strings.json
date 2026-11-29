@@ -379,10 +379,10 @@
             "klemm_beginn": "How long after the wake-up time the start of day may follow dawn (0 = never).",
             "klemm_ende": "How long before the end of day it may follow dusk (0 = never).",
             "lichter": "Turned on when waking up.",
-            "helligkeit": "Brightness when waking up.",
-            "elevation": "Only turn on the light while the sun is below this elevation.",
+            "helligkeit": "Brightness when waking up. Only used with lights.",
+            "elevation": "Only turn on the light while the sun is below this elevation. Only used with lights.",
             "lautsprecher": "Plays the radio when waking up.",
-            "lautstaerke": "Volume when waking up.",
+            "lautstaerke": "Volume when waking up. Only used with a speaker.",
             "dauer": "Light and radio turn off again after this time."
           },
           "sections": {
@@ -506,10 +506,10 @@
             "klemm_beginn": "How long after the wake-up time the start of day may follow dawn (0 = never).",
             "klemm_ende": "How long before the end of day it may follow dusk (0 = never).",
             "lichter": "Turned on when waking up.",
-            "helligkeit": "Brightness when waking up.",
-            "elevation": "Only turn on the light while the sun is below this elevation.",
+            "helligkeit": "Brightness when waking up. Only used with lights.",
+            "elevation": "Only turn on the light while the sun is below this elevation. Only used with lights.",
             "lautsprecher": "Plays the radio when waking up.",
-            "lautstaerke": "Volume when waking up.",
+            "lautstaerke": "Volume when waking up. Only used with a speaker.",
             "dauer": "Light and radio turn off again after this time."
           },
           "sections": {
@@ -732,6 +732,18 @@
               "sonntag": "Sunday",
               "kein_raum": "No room"
             }
+          },
+          "licht_heute": {
+            "name": "Light today"
+          },
+          "radio_heute": {
+            "name": "Radio today"
+          },
+          "licht_morgen": {
+            "name": "Light tomorrow"
+          },
+          "radio_morgen": {
+            "name": "Radio tomorrow"
           }
         }
       },
@@ -749,6 +761,12 @@
           },
           "radio": {
             "name": "Radio"
+          },
+          "licht_geplant": {
+            "name": "Light planned"
+          },
+          "radio_geplant": {
+            "name": "Radio planned"
           },
           "favorit": {
             "name": "Favorite"
@@ -769,7 +787,21 @@
         "name": "End of day"
       },
       "weckzeit_morgen": {
-        "name": "Wake-up time tomorrow"
+        "name": "Wake-up time tomorrow",
+        "state_attributes": {
+          "licht": {
+            "name": "Light"
+          },
+          "radio": {
+            "name": "Radio"
+          },
+          "licht_geplant": {
+            "name": "Light planned"
+          },
+          "radio_geplant": {
+            "name": "Radio planned"
+          }
+        }
       },
       "tagesbeginn_morgen": {
         "name": "Start of day tomorrow"

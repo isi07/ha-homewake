@@ -61,6 +61,13 @@ describe("personAnsicht", () => {
     ]);
   });
 
+  it("zeigt den Licht/Radio-Wunsch je Tag (E96)", () => {
+    expect(a.tage.map((t) => [t.licht, t.radio])).toEqual([
+      [true, false],
+      [false, true],
+    ]);
+  });
+
   it("markiert vergangene Ereignisse und den nächsten Wecker", () => {
     const [heute, morgen] = a.tage;
     expect(heute.ereignisse.map((e) => [e.art, e.vergangen, e.naechster])).toEqual([
@@ -136,6 +143,8 @@ describe("personAnsicht", () => {
       status: null,
       grund: null,
       ereignisse: [],
+      licht: null,
+      radio: null,
     });
     expect(n.ausnahme.schalter).toEqual({
       entity: "switch.p1_ausnahme",
@@ -176,6 +185,20 @@ describe("raumAnsicht", () => {
     // Heute ist vorbei: der nächste Wecker ist morgen
     expect(a.tage[1].ereignisse[0]).toMatchObject({ art: "wecker", naechster: true });
     expect(a.tage[0].status).toBeNull();
+  });
+
+  it("zeigt je Tag, ob Licht/Radio geplant sind, nicht den Wunsch (E96)", () => {
+    const a = raumAnsicht(hass, schlafzimmer, objekte, JETZT);
+    expect(a.tage.map((t) => [t.licht, t.radio])).toEqual([
+      [true, true],
+      [false, false],
+    ]);
+    // Ohne Attribute (z. B. ältere HomeWake-Version): unbekannt
+    const b = raumAnsicht(hass, bad, objekte, JETZT);
+    expect(b.tage.map((t) => [t.licht, t.radio])).toEqual([
+      [null, null],
+      [null, null],
+    ]);
   });
 
   it("zeigt Zustände, Quelle, Personen mit Sprungziel und Standard-Favorit", () => {

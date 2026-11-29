@@ -85,7 +85,10 @@ Gerät mit eigenen Entities.
 | Schulferien | Optional. Eine Schule, ausgewählt über Bundesland → Landkreis → Ort → Schule bei mehr-schulferien.de. Ihre Ferien gelten als freie Tage. |
 
 Im Alltag werden Personen über ihre Entities bedient: Raum wählen, Ausnahme setzen,
-Licht/Radio pro Profil (Zeitplan, Standard, Ausnahme) und Radio-Favorit.
+Licht/Radio pro Profil (Zeitplan, Standard, Ausnahme) und Radio-Favorit. Der Radio-Favorit
+bietet die Favoriten des Lautsprechers im Raum der Person an; ohne Raum (oder in einem Raum ohne
+Lautsprecher) die Favoriten aller Lautsprecher der HomeWake-Räume, so lässt er sich schon vor der
+Raumzuordnung wählen.
 
 ### Raum
 
@@ -155,9 +158,13 @@ objekt: Schlafzimmer   # optional: Name, Geräte-ID oder ID des Untereintrags
 **Was sie zeigt:** oben eine Auswahl über alle Personen und Räume, daneben wach/schläft und ein
 Zahnrad zur HomeWake-Seite (dort öffnet *Konfigurieren* den Zeitplan). Darunter **heute und
 morgen** mit Wochentag, Datum, bei Personen dem Status (z. B. Werktag, Schulferien, Ausnahme),
-Wecker bzw. Tagesbeginn und Tagesende; Vergangenes ist blass, der nächste Wecker fett. Ist die
-Karte schmal (Handy, halbe Spalte), stehen die Tage untereinander. Ein Klick auf den Raum einer
-Person bzw. eine Person im Raum springt dorthin.
+Wecker bzw. Tagesbeginn und Tagesende; Vergangenes ist blass, der nächste Wecker fett. Kleine
+Symbole beim Wecker zeigen Licht und Radio: bei einer Person, was sie sich für diesen Tag wünscht
+(ihre Licht/Radio-Schalter), bei einem Raum, was beim Wecken geschaltet wird bzw. wurde, laut aktueller Einstellung des Raums
+(Wunsch der weckenden Personen und Lampe bzw. Lautsprecher im Raum). Ob das Licht wegen der
+Helligkeit draußen aus bleibt, zeigt das Symbol nicht. Beim Raum steht neben Tag/Nacht auch
+wach/schläft. Ist die Karte schmal (Handy, halbe Spalte), stehen die Tage untereinander. Ein
+Klick auf den Raum einer Person bzw. eine Person im Raum springt dorthin.
 
 **Was sie bedient:**
 
@@ -179,7 +186,7 @@ nicht in der Karte geändert, sondern über das Zahnrad.
 
 **Grenzen:** Gleich benannte Personen oder Räume sind in der Auswahl nicht unterscheidbar. Nach
 einem Update von HomeWake ohne Neustart von Home Assistant kann der Browser noch die alte Karte
-zeigen (Seite neu laden). Die Karte wird auf jeder Seite von Home Assistant mitgeladen (ca. 36 KB).
+zeigen (Seite neu laden). Die Karte wird auf jeder Seite von Home Assistant mitgeladen (ca. 37 KB).
 
 ## Entfernen
 
@@ -201,9 +208,11 @@ das unter *Reparaturen*.
   Schulferien veraltet, Raum gelöscht, Gerät eines Raums nicht gefunden, Radio-Favorit nicht
   mehr in der Liste).
 - Schaltet Licht oder Radio nicht, steht im Log, welches Gerät nicht erreichbar war.
-- *HomeWake → ⋮ → Diagnose herunterladen* liefert den aktuellen Stand als Datei. Namen,
-  Kalender, Schule, Bereich und Geräte sind darin unkenntlich gemacht, vom Urlaub stehen nur
-  heute und morgen darin.
+- *HomeWake → ⋮ → Diagnose herunterladen* liefert den aktuellen Stand als Datei. Damit sie bei
+  der Fehlersuche hilft, stehen Namen von Personen und Räumen, Bereiche, Lampen, Lautsprecher,
+  Urlaubskalender und Schule lesbar darin; vom Urlaub nur heute und morgen. **Vor dem
+  öffentlichen Teilen** (z. B. in einem GitHub-Issue) die Datei prüfen und Namen bei Bedarf
+  ersetzen.
 
 ## Änderungen
 
@@ -258,6 +267,13 @@ Linux-Dateisystem (`~/.venvs/ha-homewake`), weil sie dort wesentlich schneller i
 | `.\scripts\dev.ps1 types` | Typprüfung (mypy, strict) |
 
 Aus WSL heraus geht dasselbe mit `scripts/dev.sh <befehl>`.
+
+Die Python-Umgebung (`~/.venvs/ha-homewake`) und die Pakete der Karte
+(`~/.cache/homewake/karte`) liegen einmal zentral im Linux-Dateisystem von WSL;
+`frontend/node_modules` ist in jeder Arbeitskopie nur ein Verweis darauf. `check`, `karte`,
+`format` und `npm` legen den Verweis bei Bedarf an und installieren die Pakete nur neu, wenn
+sich `frontend/package-lock.json` geändert hat. Ein anderer Ort geht über die
+Umgebungsvariable `HOMEWAKE_KARTEN_PAKETE`.
 
 ### Home-Assistant-Version aktualisieren
 

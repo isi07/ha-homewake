@@ -7,6 +7,7 @@ from datetime import datetime
 
 import pytest
 
+from custom_components.homewake.logic.person import LichtRadio
 from custom_components.homewake.logic.raum import (
     RaumEingaben,
     RaumErgebnis,
@@ -136,3 +137,43 @@ def test_jetzt_ohne_zeitzone_ist_ein_fehler() -> None:
     naiv = datetime(2026, 7, 14, 4, 0)  # noqa: DTZ001
     with pytest.raises(ValueError):
         berechne_raum(SCHLAFZIMMER, RaumZustand(), jetzt=naiv, zeitzone=BERLIN)
+
+
+def test_licht_radio_morgen() -> None:
+    """E96: Weckzeit morgen mit Licht/Radio der Weckenden von morgen."""
+    vater = replace(VATER, licht_radio_morgen=LichtRadio(licht=True, radio=True))
+    r = rechne(mit_sonne(eingaben(vater, MUTTER)), "04:00")
+    assert (r.licht_morgen, r.radio_morgen) == (True, True)
+    assert (r.licht, r.radio) == (False, False)
+
+
+def test_ankuendigung_fuer_morgen_weckt_mit_dem_wunsch_fuer_morgen() -> None:
+    """E96: Raum heute schon geweckt, Mutter weckt morgen zuerst mit Licht.
+
+    Ihr heutiger Wecker steht noch aus. Die Ankündigung für morgen trägt ihren
+    Wunsch für morgen; ohne Lauf um Mitternacht (z. B. HA war aus) weckt der
+    Raum morgen damit.
+    """
+    vater = person("Vater", ("06:30", "22:00"), morgen=("07:00", "22:00"))
+    mutter = replace(
+        person(
+            "Mutter",
+            ("08:00", "21:30"),
+            morgen=("06:00", "21:30"),
+            naechster=lokal(DIENSTAG, "08:00"),
+        ),
+        licht_radio_morgen=LichtRadio(licht=True),
+    )
+    e = eingaben(vater, mutter)
+    heute = berechne_raum(
+        e, RaumZustand(), jetzt=lokal(DIENSTAG, "06:31"), zeitzone=BERLIN
+    )
+    angekuendigt = heute.zustand.angekuendigt
+    assert angekuendigt is not None
+    assert angekuendigt.zeit == lokal(MITTWOCH, "06:00")
+    assert angekuendigt.licht
+    morgen = berechne_raum(
+        e, heute.zustand, jetzt=lokal(MITTWOCH, "06:05"), zeitzone=BERLIN
+    )
+    assert morgen.jetzt_geweckt
+    assert morgen.licht

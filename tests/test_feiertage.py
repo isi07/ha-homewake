@@ -249,10 +249,12 @@ async def test_hinweis_verschwindet_nach_korrektur(
     hass.config_entries.async_update_entry(
         entry, data={"land": "DE", "bundesland": "HE"}
     )
-    await hass.async_block_till_done()
+    # Feiertage der neuen Region lädt eine Hintergrund-Aufgabe; darauf warten,
+    # sonst prüft der Test bei langsamem ersten Import zu früh.
+    await hass.async_block_till_done(wait_background_tasks=True)
     freezer.tick(timedelta(seconds=11))
     async_fire_time_changed(hass)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert (
         ir.async_get(hass).async_get_issue(DOMAIN, "feiertage_nicht_verfuegbar") is None
     )
@@ -282,10 +284,12 @@ async def test_aendern_wirkt_sofort(
         result["flow_id"], {"bundesland": "NI"}
     )
     await hass.config_entries.flow.async_configure(result["flow_id"], {})
-    await hass.async_block_till_done()
+    # Feiertage der neuen Region lädt eine Hintergrund-Aufgabe; darauf warten,
+    # sonst prüft der Test bei langsamem ersten Import zu früh.
+    await hass.async_block_till_done(wait_background_tasks=True)
     freezer.tick(timedelta(seconds=11))
     async_fire_time_changed(hass)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert zustand(hass, "sensor", "p1", "status") == "feiertag"
 
 

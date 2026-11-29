@@ -332,10 +332,33 @@ export class HomeWakeCard extends LitElement {
         (e) => html`<div
           class="ereignis ${e.vergangen ? "vergangen" : ""} ${e.naechster ? "naechster" : ""}"
         >
-          <span>${t[e.art]}</span><span>${uhrzeit(e.zeit, sprache, zone)}</span>
+          <span>${t[e.art]}</span>
+          <span class="rechts"
+            >${e.art === "wecker" ? this._symbole(tag, t) : nothing}${uhrzeit(
+              e.zeit,
+              sprache,
+              zone,
+            )}</span
+          >
         </div>`,
       )}
     </div>`;
+  }
+
+  /** Kleine Symbole für Licht und Radio beim Wecker (E96), nur wenn an. */
+  private _symbole(tag: Tag, t: Texte): TemplateResult[] {
+    const symbol = (icon: string, text: string) =>
+      html`<ha-icon
+        class="symbol"
+        icon=${icon}
+        role="img"
+        title=${text}
+        aria-label=${text}
+      ></ha-icon>`;
+    return [
+      ...(tag.licht ? [symbol("mdi:lightbulb-on-outline", t.licht_beim_wecken)] : []),
+      ...(tag.radio ? [symbol("mdi:radio", t.radio_beim_wecken)] : []),
+    ];
   }
 
   private _verweis(name: string, id: string | null): TemplateResult {
@@ -484,6 +507,10 @@ export class HomeWakeCard extends LitElement {
 
   private _raum(a: RaumAnsicht, t: Texte): TemplateResult {
     return html`<div class="werte">
+      <div class="wach">
+        <span class="label">${t.wach_titel}</span>
+        <span>${a.wach === null ? "–" : a.wach ? t.wach : t.schlaeft}</span>
+      </div>
       <div>
         <span class="label">${t.tag}/${t.nacht}</span>
         <span>${a.tag === null ? "–" : a.tag ? t.tag : t.nacht}</span>
@@ -673,6 +700,16 @@ export class HomeWakeCard extends LitElement {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+    }
+    .ereignis .rechts {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+    .symbol {
+      --mdc-icon-size: 16px;
+      color: var(--secondary-text-color);
     }
     .ereignis.vergangen {
       opacity: 0.45;

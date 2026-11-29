@@ -12,6 +12,7 @@ from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.homewake.const import DOMAIN
@@ -270,12 +271,117 @@ async def test_gewaehlter_favorit_bleibt_auch_ohne_lautsprecher_sichtbar(
     ]
 
 
-async def test_person_ohne_raum_hat_nur_kein_favorit(
+async def test_person_ohne_raum_und_ohne_lautsprecher_hat_nur_kein_favorit(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory
 ) -> None:
-    """Ohne Raum (und damit ohne Lautsprecher) gibt es nur „kein Favorit“."""
-    await einrichten(hass, freezer, person("p1", "Vater"))
+    """Gibt es in HomeWake gar keinen Lautsprecher, bleibt nur „kein Favorit“."""
+    await einrichten(hass, freezer, person("p1", "Vater"), raum("r1", "Flur"))
     assert attribut(hass, "select", "p1", "favorit", "options") == ["kein_favorit"]
+
+
+LAUTSPRECHER_2 = "media_player.test_sonos_2"
+
+
+def favorit_hinweis(hass: HomeAssistant, sid: str) -> ir.IssueEntry | None:
+    """Hinweis „Favorit fehlt“ einer Person."""
+    return ir.async_get(hass).async_get_issue(DOMAIN, f"favorit_fehlt_{sid}")
+
+
+async def zwei_lautsprecher(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """Vater ohne Raum; Schlafzimmer und Kinderzimmer mit Lautsprecher, Flur ohne."""
+    hass.states.async_set(LAUTSPRECHER, "idle", {"source_list": FAVORITEN})
+    hass.states.async_set(LAUTSPRECHER_2, "idle", {"source_list": ["SWR3", "N-JOY"]})
+    await einrichten(
+        hass,
+        freezer,
+        person("p1", "Vater"),
+        raum("r1", "Schlafzimmer", lautsprecher=LAUTSPRECHER),
+        raum("r2", "Kinderzimmer", lautsprecher=LAUTSPRECHER_2),
+        raum("r3", "Flur"),
+    )
+
+
+async def test_person_ohne_raum_sieht_alle_favoriten(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """E95: ohne Raum die Favoriten aller Raum-Lautsprecher, ohne Doppelte.
+
+    Reihenfolge: Räume nach Namen, darin die Liste des Lautsprechers.
+    """
+    await zwei_lautsprecher(hass, freezer)
+    assert attribut(hass, "select", "p1", "favorit", "options") == [
+        "kein_favorit",
+        "SWR3",
+        "N-JOY",
+        "hr3",
+        "YOU FM",
+    ]
+
+
+async def test_person_im_raum_ohne_lautsprecher_sieht_alle_favoriten(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """E95: Raum ohne Lautsprecher wie kein Raum; mit Lautsprecher nur dessen Liste."""
+    await zwei_lautsprecher(hass, freezer)
+    await waehle_raum(hass, "p1", "Flur")
+    assert attribut(hass, "select", "p1", "favorit", "options") == [
+        "kein_favorit",
+        "SWR3",
+        "N-JOY",
+        "hr3",
+        "YOU FM",
+    ]
+    await waehle_raum(hass, "p1", "Kinderzimmer")
+    assert attribut(hass, "select", "p1", "favorit", "options") == [
+        "kein_favorit",
+        "SWR3",
+        "N-JOY",
+    ]
+
+
+async def test_alle_favoriten_folgen_den_lautsprechern(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """Ändert ein Lautsprecher seine Liste, passt sich die Auswahl ohne Raum an."""
+    await zwei_lautsprecher(hass, freezer)
+    hass.states.async_set(LAUTSPRECHER, "idle", {"source_list": ["Bayern 3"]})
+    await hass.async_block_till_done()
+    assert attribut(hass, "select", "p1", "favorit", "options") == [
+        "kein_favorit",
+        "SWR3",
+        "N-JOY",
+        "Bayern 3",
+    ]
+
+
+async def test_favorit_ohne_raum_waehlen_ohne_hinweis(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """Ohne zuständigen Lautsprecher kein Hinweis „Favorit fehlt“ (E56, E95).
+
+    Erst mit Raum und Lautsprecher wird geprüft: fehlt der Favorit dort,
+    erscheint der Hinweis.
+    """
+    await zwei_lautsprecher(hass, freezer)
+    await dienst(
+        hass,
+        "select",
+        "select_option",
+        entity_id(hass, "select", "p1", "favorit"),
+        option="hr3",
+    )
+    assert zustand(hass, "select", "p1", "favorit") == "hr3"
+    assert favorit_hinweis(hass, "p1") is None
+    await waehle_raum(hass, "p1", "Flur")
+    assert favorit_hinweis(hass, "p1") is None
+    await waehle_raum(hass, "p1", "Kinderzimmer")
+    assert favorit_hinweis(hass, "p1") is not None
+    # Der gewählte Favorit bleibt als Option sichtbar
+    assert "hr3" in attribut(hass, "select", "p1", "favorit", "options")
+    await waehle_raum(hass, "p1", "Schlafzimmer")
+    assert favorit_hinweis(hass, "p1") is None
 
 
 async def test_favorit_geht_an_den_raum(
@@ -489,3 +595,102 @@ async def test_lautsprecher_nachtraeglich_hinzufuegen_und_entfernen(
     await hass.async_block_till_done()
     ent_reg = er.async_get(hass)
     assert ent_reg.async_get_entity_id("select", DOMAIN, "r1_standard_favorit") is None
+
+
+# ------------------------------------------------------------ Licht/Radio pro Tag (E96)
+
+
+def attribute(hass: HomeAssistant, domain: str, sid: str, schluessel: str) -> Any:
+    """Alle Attribute einer HomeWake-Entity."""
+    state = hass.states.get(entity_id(hass, domain, sid, schluessel))
+    assert state is not None
+    return state.attributes
+
+
+async def test_licht_radio_pro_tag_an_person_und_raum(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """E96: Person zeigt ihren Wunsch pro Tag, der Raum Wunsch und Geplantes.
+
+    Freitag Werktag (Zeitplan-Licht), Samstag Standard (Standard-Radio).
+    Der Raum hat erst nur ein Licht, dann auch einen Lautsprecher.
+    """
+    entry = await einrichten(
+        hass,
+        freezer,
+        person("p1", "Vater"),
+        raum("r1", "Schlafzimmer", lichter=["light.test_licht"]),
+        jetzt="2026-07-17 04:00:00+02:00",  # Freitag
+    )
+    await waehle_raum(hass, "p1", "Schlafzimmer")
+    await schalte(hass, "p1", "licht_zeitplan", True)
+    await schalte(hass, "p1", "radio_standard", True)
+
+    status = attribute(hass, "sensor", "p1", "status")
+    assert (status["licht_heute"], status["radio_heute"]) == (True, False)
+    assert (status["licht_morgen"], status["radio_morgen"]) == (False, True)
+
+    heute = attribute(hass, "sensor", "r1", "weckzeit")
+    assert (heute["licht"], heute["radio"]) == (True, False)
+    assert (heute["licht_geplant"], heute["radio_geplant"]) == (True, False)
+    morgen = attribute(hass, "sensor", "r1", "weckzeit_morgen")
+    assert (morgen["licht"], morgen["radio"]) == (False, True)
+    # Radio gewünscht, aber kein Lautsprecher: nicht geplant
+    assert (morgen["licht_geplant"], morgen["radio_geplant"]) == (False, False)
+
+    sub = entry.subentries["r1"]
+    hass.config_entries.async_update_subentry(
+        entry, sub, data=dict(sub.data) | {"lautsprecher": LAUTSPRECHER}
+    )
+    await hass.async_block_till_done()
+    morgen = attribute(hass, "sensor", "r1", "weckzeit_morgen")
+    assert (morgen["licht_geplant"], morgen["radio_geplant"]) == (False, True)
+
+    # Letzte Lampe entfernen (Strukturänderung, kein Neuladen, E97): kein Licht mehr
+    sub = entry.subentries["r1"]
+    with patch.object(hass.config_entries, "async_schedule_reload") as neu_laden:
+        hass.config_entries.async_update_subentry(
+            entry, sub, data=dict(sub.data) | {"lichter": []}
+        )
+        await hass.async_block_till_done()
+    neu_laden.assert_not_called()
+    heute = attribute(hass, "sensor", "r1", "weckzeit")
+    assert (heute["licht"], heute["licht_geplant"]) == (True, False)
+
+
+async def test_person_ohne_raum_zeigt_ihren_wunsch(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """E96: Auch ohne Raum zeigt die Person ihren Licht/Radio-Wunsch pro Tag."""
+    await einrichten(hass, freezer, person("p1", "Vater"))
+    await schalte(hass, "p1", "radio_zeitplan", True)
+    status = attribute(hass, "sensor", "p1", "status")
+    assert (status["licht_heute"], status["radio_heute"]) == (False, True)
+    assert (status["licht_morgen"], status["radio_morgen"]) == (False, True)
+
+
+async def test_raum_ohne_personen_plant_nichts(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """Standardplan: weder Licht noch Radio, auch mit Geräten (3.2)."""
+    hass.states.async_set(LAUTSPRECHER, "idle", {"source_list": FAVORITEN})
+    await einrichten(
+        hass,
+        freezer,
+        raum("r1", "Flur", lichter=["light.test_licht"], lautsprecher=LAUTSPRECHER),
+    )
+    for schluessel in ("weckzeit", "weckzeit_morgen"):
+        attr = attribute(hass, "sensor", "r1", schluessel)
+        assert (attr["licht_geplant"], attr["radio_geplant"]) == (False, False)
+
+
+async def test_geplant_fuer_geloeschten_raum_ohne_fehler(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """Zwischen Löschen und Aufräumen kann HA Attribute lesen: kein KeyError."""
+    entry = await einrichten(
+        hass, freezer, raum("r1", "Flur", lichter=["light.test_licht"])
+    )
+    coordinator = entry.runtime_data
+    assert coordinator.geplant("r1", licht=True, radio=True) == (True, False)
+    assert coordinator.geplant("weg", licht=True, radio=True) == (False, False)

@@ -258,7 +258,7 @@ async def test_entfernen_einer_person_raeumt_auf(
 async def test_neue_person_bekommt_entities(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory
 ) -> None:
-    """Eine neu hinzugefügte Person bekommt Gerät und Entities (Neuladen, 5.4)."""
+    """Eine neu hinzugefügte Person bekommt Gerät und Entities (ohne Neuladen, E97)."""
     entry = await einrichten(hass, freezer, person("p1", "Vater"))
     hass.config_entries.async_add_subentry(
         entry,
@@ -352,7 +352,7 @@ async def test_zeitzone_geaendert_rechnet_neu(
 async def test_umbenennen_aendert_den_geraetenamen(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory
 ) -> None:
-    """Umbenennen lädt neu und ändert den Gerätenamen (5.4)."""
+    """Umbenennen ändert den Gerätenamen, ohne neu zu laden (E97)."""
     entry = await einrichten(hass, freezer, person("p1", "Vater"))
     hass.config_entries.async_update_subentry(
         entry, entry.subentries["p1"], title="Papa"

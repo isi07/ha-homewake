@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from homeassistant.components.button import ButtonEntity
+from homeassistant.config_entries import ConfigSubentry
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import DOMAIN, SUBENTRY_RAUM
-from .coordinator import HomeWakeConfigEntry
-from .entity import HomeWakeRaumEntity
+from .const import SUBENTRY_RAUM
+from .coordinator import HomeWakeConfigEntry, HomeWakeCoordinator
+from .entity import HomeWakeRaumEntity, entities_abgleichen
 
 PARALLEL_UPDATES = 0
 
@@ -21,23 +22,19 @@ async def async_setup_entry(
     entry: HomeWakeConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Legt die Taste für jeden Raum mit Lichtern oder Lautsprecher an."""
-    coordinator = entry.runtime_data
-    ent_reg = er.async_get(hass)
-    for subentry in entry.subentries.values():
-        if subentry.subentry_type != SUBENTRY_RAUM:
-            continue
-        sid = subentry.subentry_id
-        if coordinator.hat_aktorik(sid):
-            async_add_entities(
-                [WeckenBeendenTaste(coordinator, subentry, SCHLUESSEL)],
-                config_subentry_id=sid,
-            )
-        elif eid := ent_reg.async_get_entity_id(
-            "button", DOMAIN, f"{sid}_{SCHLUESSEL}"
-        ):
-            # Keine Aktorik mehr: Taste nicht verwaist stehen lassen (5.4).
-            ent_reg.async_remove(eid)
+    """Legt die Taste für jeden Raum mit Lichtern oder Lautsprecher an (E97)."""
+    entities_abgleichen(hass, entry, async_add_entities, Platform.BUTTON, _entities)
+
+
+def _entities(
+    coordinator: HomeWakeCoordinator, subentry: ConfigSubentry
+) -> list[WeckenBeendenTaste]:
+    """Die Taste, solange der Raum Lichter oder einen Lautsprecher hat."""
+    if subentry.subentry_type == SUBENTRY_RAUM and coordinator.hat_aktorik(
+        subentry.subentry_id
+    ):
+        return [WeckenBeendenTaste(coordinator, subentry, SCHLUESSEL)]
+    return []
 
 
 class WeckenBeendenTaste(HomeWakeRaumEntity, ButtonEntity):

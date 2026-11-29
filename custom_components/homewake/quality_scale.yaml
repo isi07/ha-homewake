@@ -80,7 +80,9 @@ rules:
   docs-use-cases: todo
   dynamic-devices:
     status: done
-    comment: Personen und Räume als Untereinträge; neue werden ohne Neustart Geräte.
+    comment: >-
+      Personen und Räume sind Untereinträge; neue werden ohne Neuladen Geräte, ebenso
+      Taste und Standard-Favorit beim ersten Licht bzw. Lautsprecher (E97).
   entity-category: todo
   entity-device-class: done
   entity-disabled-by-default: todo
@@ -93,4 +95,6 @@ rules:
   repair-issues: done
   stale-devices:
     status: done
-    comment: Gelöschte Untereinträge entfernt HA samt Gerät; HomeWake räumt Speicher und Hinweise auf.
+    comment: >-
+      Gelöschte Untereinträge entfernt HA samt Gerät, ohne Neuladen; HomeWake räumt
+      Speicher, Hinweise und wegfallende Entities (Taste, Standard-Favorit) auf (E97).

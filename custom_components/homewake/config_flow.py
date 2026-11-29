@@ -24,10 +24,6 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.field_visibility import (
-    ConditionOperator,
-    FieldCondition,
-)
 from homeassistant.helpers.selector import (
     AreaSelector,
     BooleanSelector,
@@ -602,15 +598,7 @@ RAUM_STANDARDS: dict[str, Any] = {
     CONF_ELEVATION: -3.0,
     CONF_DAUER: 45,
     CONF_LAUTSPRECHER: None,
-    CONF_LAUTSTAERKE: 30,
-}
-_MIT_LICHTERN: FieldCondition = {
-    "field": CONF_LICHTER,
-    "operator": ConditionOperator.EXISTS,
-}
-_MIT_LAUTSPRECHER: FieldCondition = {
-    "field": CONF_LAUTSPRECHER,
-    "operator": ConditionOperator.EXISTS,
+    CONF_LAUTSTAERKE: 13,
 }
 
 
@@ -630,7 +618,11 @@ def _zahl(
 
 
 def _raum_einstellungen_schema() -> dict[Any, Any]:
-    """Einstellungen eines Raums; Licht-/Lautsprecher-Felder nur bei Geräten."""
+    """Einstellungen eines Raums.
+
+    Helligkeit, Sonnenstand und Lautstärke stehen immer im Dialog (E99): HA
+    blendet ein Feld nicht wieder aus, wenn die letzte Lampe entfernt wird.
+    """
     std = RAUM_STANDARDS
     return _zeitplan_schema() | {
         probatio.Optional(CONF_ZUORDENBAR, default=std[CONF_ZUORDENBAR]): (
@@ -645,18 +637,18 @@ def _raum_einstellungen_schema() -> dict[Any, Any]:
         probatio.Optional(CONF_LICHTER): EntitySelector(
             EntitySelectorConfig(domain="light", multiple=True)
         ),
-        data_entry_flow.Optional(
-            CONF_HELLIGKEIT, default=std[CONF_HELLIGKEIT], visible=_MIT_LICHTERN
-        ): _zahl(1, 100, "%"),
-        data_entry_flow.Optional(
-            CONF_ELEVATION, default=std[CONF_ELEVATION], visible=_MIT_LICHTERN
-        ): _zahl(-18, 10, "°", 0.5),
+        probatio.Optional(CONF_HELLIGKEIT, default=std[CONF_HELLIGKEIT]): _zahl(
+            1, 100, "%"
+        ),
+        probatio.Optional(CONF_ELEVATION, default=std[CONF_ELEVATION]): _zahl(
+            -18, 10, "°", 0.5
+        ),
         probatio.Optional(CONF_LAUTSPRECHER): EntitySelector(
             EntitySelectorConfig(domain="media_player")
         ),
-        data_entry_flow.Optional(
-            CONF_LAUTSTAERKE, default=std[CONF_LAUTSTAERKE], visible=_MIT_LAUTSPRECHER
-        ): _zahl(0, 100, "%"),
+        probatio.Optional(CONF_LAUTSTAERKE, default=std[CONF_LAUTSTAERKE]): _zahl(
+            0, 100, "%"
+        ),
         probatio.Optional(CONF_DAUER, default=std[CONF_DAUER]): _zahl(1, 240, "min"),
     }
 

@@ -24,6 +24,7 @@ from custom_components.homewake.logic.aktorik import (
     Schaltplan,
     aus_auftrag_beginnen,
     erreichbar,
+    geplant,
     schaltplan,
     waehle_quelle,
     was_ausschalten,
@@ -332,3 +333,24 @@ def test_auftrag_ohne_lautsprecher_stoppt_nichts() -> None:
 def test_erreichbar(zustand: str | None, ergebnis: bool) -> None:
     """A2: Fehlt ein Gerät oder ist es nicht verfügbar, wird später neu versucht."""
     assert erreichbar(zustand) is ergebnis
+
+
+# ---------------------------------------------------------------- Geplant (Karte, E96)
+
+
+@pytest.mark.parametrize(
+    ("lichter", "lautsprecher", "erwartet"),
+    [
+        ((), None, (False, False)),
+        (("light.a",), None, (True, False)),
+        ((), "media_player.a", (False, True)),
+        (("light.a",), "media_player.a", (True, True)),
+    ],
+)
+def test_geplant_braucht_wunsch_und_geraet(
+    lichter: tuple[str, ...], lautsprecher: str | None, erwartet: tuple[bool, bool]
+) -> None:
+    """Licht/Radio werden nur geschaltet, wenn gewünscht UND Gerät vorhanden."""
+    konfig = AktorikKonfig(lichter=lichter, lautsprecher=lautsprecher)
+    assert geplant(konfig, licht=True, radio=True) == erwartet
+    assert geplant(konfig, licht=False, radio=False) == (False, False)

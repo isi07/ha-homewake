@@ -6,13 +6,19 @@ from collections.abc import Mapping
 from typing import Any
 
 from homeassistant.components.select import SelectEntity
+from homeassistant.config_entries import ConfigSubentry
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import DOMAIN, SUBENTRY_PERSON, SUBENTRY_RAUM
-from .coordinator import HomeWakeConfigEntry
-from .entity import HomeWakePersonEntity, HomeWakeRaumEntity
+from .const import SUBENTRY_PERSON, SUBENTRY_RAUM
+from .coordinator import HomeWakeConfigEntry, HomeWakeCoordinator
+from .entity import (
+    HomeWakeEntity,
+    HomeWakePersonEntity,
+    HomeWakeRaumEntity,
+    entities_abgleichen,
+)
 
 PARALLEL_UPDATES = 0
 KEIN_RAUM = "kein_raum"
@@ -24,31 +30,23 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Legt Raum- und Favoriten-Auswahl pro Person, Standard-Favorit pro Raum an."""
-    coordinator = entry.runtime_data
-    ent_reg = er.async_get(hass)
-    for subentry in entry.subentries.values():
-        sid = subentry.subentry_id
-        if subentry.subentry_type == SUBENTRY_RAUM:
-            if coordinator.lautsprecher(sid) is not None:
-                async_add_entities(
-                    [StandardFavoritAuswahl(coordinator, subentry, "standard_favorit")],
-                    config_subentry_id=sid,
-                )
-            elif eid := ent_reg.async_get_entity_id(
-                "select", DOMAIN, f"{sid}_standard_favorit"
-            ):
-                # Lautsprecher entfernt: Auswahl nicht verwaist stehen lassen (5.4).
-                ent_reg.async_remove(eid)
-            continue
-        if subentry.subentry_type != SUBENTRY_PERSON:
-            continue
-        async_add_entities(
-            [
-                RaumAuswahl(coordinator, subentry, "raum"),
-                FavoritAuswahl(coordinator, subentry, "favorit"),
-            ],
-            config_subentry_id=sid,
-        )
+    entities_abgleichen(hass, entry, async_add_entities, Platform.SELECT, _entities)
+
+
+def _entities(
+    coordinator: HomeWakeCoordinator, subentry: ConfigSubentry
+) -> list[HomeWakeEntity]:
+    """Auswahl-Entities eines Untereintrags; Standard-Favorit nur mit Lautsprecher."""
+    if subentry.subentry_type == SUBENTRY_RAUM:
+        if coordinator.lautsprecher(subentry.subentry_id) is None:
+            return []
+        return [StandardFavoritAuswahl(coordinator, subentry, "standard_favorit")]
+    if subentry.subentry_type == SUBENTRY_PERSON:
+        return [
+            RaumAuswahl(coordinator, subentry, "raum"),
+            FavoritAuswahl(coordinator, subentry, "favorit"),
+        ]
+    return []
 
 
 class RaumAuswahl(HomeWakePersonEntity, SelectEntity):
@@ -108,7 +106,11 @@ def _favoriten_optionen(quellen: list[str], gewaehlt: str | None) -> list[str]:
 
 
 class FavoritAuswahl(HomeWakePersonEntity, SelectEntity):
-    """Radio-Favorit der Person aus den Quellen des Lautsprechers im Raum (E33)."""
+    """Radio-Favorit der Person (E33).
+
+    Aus den Quellen des Lautsprechers im Raum; ohne zuständigen Lautsprecher
+    aus allen Raum-Lautsprechern (E95).
+    """
 
     def _gewaehlt(self) -> str | None:
         """Gespeicherter Favorit (aktueller Bedienwert)."""
@@ -116,9 +118,10 @@ class FavoritAuswahl(HomeWakePersonEntity, SelectEntity):
 
     @property
     def options(self) -> list[str]:
-        """Quellen des Lautsprechers im Raum der Person."""
-        raum = self.coordinator.raum_id(self._sid)
-        return _favoriten_optionen(self.coordinator.quellen(raum), self._gewaehlt())
+        """Quellen des Lautsprechers im Raum der Person bzw. aller Räume."""
+        return _favoriten_optionen(
+            self.coordinator.favoriten_fuer_person(self._sid), self._gewaehlt()
+        )
 
     @property
     def current_option(self) -> str | None:

@@ -35,7 +35,16 @@ class AktorikKonfig:
     elevation: float = -3.0  # Licht nur bis zu dieser Sonnenhöhe (Grad)
     dauer: timedelta = STANDARD_DAUER
     lautsprecher: str | None = None
-    lautstaerke: int = 30  # Prozent
+    lautstaerke: int = 13  # Prozent
+
+
+def geplant(konfig: AktorikKonfig, *, licht: bool, radio: bool) -> tuple[bool, bool]:
+    """Ob beim Wecken Licht bzw. Radio geschaltet wird (Anzeige, E96).
+
+    Gewünscht und Gerät vorhanden. Ob das Licht wegen der Sonnenhöhe aus
+    bleibt (4.7), entscheidet erst der Schaltplan zur Weckzeit.
+    """
+    return licht and bool(konfig.lichter), radio and konfig.lautsprecher is not None
 
 
 @dataclass(frozen=True, slots=True)

@@ -37,6 +37,9 @@ const DE = {
   editor_objekt: "Zuerst zeigen",
   editor_objekt_hilfe:
     "Person oder Raum, den die Karte beim Laden zeigt; leer = die erste Person",
+  wach_titel: "Wach/Schläft",
+  licht_beim_wecken: "Licht beim Wecken",
+  radio_beim_wecken: "Radio beim Wecken",
 };
 
 export type TextSchluessel = keyof typeof DE;
@@ -77,6 +80,9 @@ const EN: Record<TextSchluessel, string> = {
   editor_objekt: "Show first",
   editor_objekt_hilfe:
     "Person or room shown when the card loads; empty = the first person",
+  wach_titel: "Awake/Asleep",
+  licht_beim_wecken: "Light when waking up",
+  radio_beim_wecken: "Radio when waking up",
 };
 
 const SPRACHEN: Record<string, Record<TextSchluessel, string>> = { de: DE, en: EN };

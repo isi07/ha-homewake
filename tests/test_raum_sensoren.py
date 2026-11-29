@@ -240,7 +240,7 @@ async def test_personen_plan_bleibt_unberuehrt(
 async def test_raum_umbenennen_behaelt_zuordnung(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory
 ) -> None:
-    """Umbenennen lädt neu; die Auswahl zeigt den neuen Namen, die Zuordnung bleibt."""
+    """Umbenennen: Die Auswahl zeigt den neuen Namen, die Zuordnung bleibt (E97)."""
     entry = await einrichten(
         hass, freezer, person("p1", "Vater"), raum("r1", "Schlafzimmer")
     )

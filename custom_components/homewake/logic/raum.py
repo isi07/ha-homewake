@@ -38,6 +38,8 @@ class PersonImRaum:
     naechster_wecker: datetime
     licht_radio: LichtRadio
     favorit: str | None = None
+    # Wunsch für morgen, auch solange der nächste Wecker noch heute ist (E96)
+    licht_radio_morgen: LichtRadio = field(default_factory=LichtRadio)
 
     @classmethod
     def aus_ergebnis(
@@ -53,6 +55,7 @@ class PersonImRaum:
             naechster_wecker=ergebnis.naechster_wecker,
             licht_radio=ergebnis.licht_radio,
             favorit=favorit,
+            licht_radio_morgen=ergebnis.licht_radio_morgen,
         )
 
 
@@ -134,8 +137,10 @@ def aggregiere_tag(
 
     Früheste Person bestimmt die Weckzeit, das früheste Tagesende gilt.
     Licht/Radio kommen nur von den Personen, die die Weckzeit bestimmen und
-    deren nächster Wecker genau diese Weckzeit ist (Gleichstand: ODER).
-    Der Favorit kommt von einer dieser Personen mit Radio, alphabetisch zuerst.
+    deren nächster Wecker genau diese Weckzeit ist (Gleichstand: ODER); für
+    morgen von allen Personen, die die Weckzeit bestimmen, mit ihrem Wunsch
+    für morgen (E96). Der Favorit kommt von einer dieser Personen mit Radio,
+    alphabetisch zuerst.
     """
     ist_morgen = welcher is KandidatTag.MORGEN
     tag = heute + timedelta(days=1) if ist_morgen else heute
@@ -153,18 +158,24 @@ def aggregiere_tag(
     weckzeit = min((beginn(p) for p in personen), key=datetime.timestamp)
     tagesende = min((ende(p) for p in personen), key=datetime.timestamp)
     weckende = [p for p in personen if _gleich(beginn(p), weckzeit)]
-    mit_wunsch = [p for p in weckende if _gleich(p.naechster_wecker, weckzeit)]
-    favoriten = sorted(
-        p.favorit for p in mit_wunsch if p.licht_radio.radio and p.favorit
-    )
+
+    def wunsch(p: PersonImRaum) -> LichtRadio:
+        if ist_morgen:
+            return p.licht_radio_morgen
+        if _gleich(p.naechster_wecker, weckzeit):
+            return p.licht_radio
+        return LichtRadio()
+
+    wuensche = [(p, wunsch(p)) for p in weckende]
+    favoriten = sorted(p.favorit for p, w in wuensche if w.radio and p.favorit)
     return RaumTag(
         datum=tag,
         weckzeit=weckzeit,
         tagesende_roh=tagesende,
         quelle=RaumQuelle.PERSONEN,
         weckende=tuple(sorted(p.name for p in weckende)),
-        licht=any(p.licht_radio.licht for p in mit_wunsch),
-        radio=any(p.licht_radio.radio for p in mit_wunsch),
+        licht=any(w.licht for _, w in wuensche),
+        radio=any(w.radio for _, w in wuensche),
         favorit=favoriten[0] if favoriten else None,
     )
 
@@ -223,6 +234,9 @@ class RaumErgebnis:
     geweckt_um: datetime | None
     naechste_aenderung: datetime
     zustand: RaumZustand
+    # Licht/Radio-Wunsch der Weckenden von morgen (Anzeige, E96)
+    licht_morgen: bool = False
+    radio_morgen: bool = False
 
 
 def _im_zeitraum(beginn: datetime, ende: datetime, jetzt: datetime) -> bool:
@@ -369,4 +383,6 @@ def berechne_raum(
             tagesende=ende_gespeichert,
             angekuendigt=ankuendigung,
         ),
+        licht_morgen=t_morgen.licht,
+        radio_morgen=t_morgen.radio,
     )

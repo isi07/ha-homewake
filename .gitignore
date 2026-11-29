@@ -28,5 +28,6 @@ Thumbs.db
 
 # Dashboard-Karte (E68): Pakete und Testabdeckung nicht einchecken,
 # die gebaute Datei unter custom_components/homewake/frontend/ schon
-frontend/node_modules/
+# auch als Verweis auf die zentrale Ablage (scripts/dev.sh)
+frontend/node_modules
 frontend/coverage/

@@ -501,17 +501,17 @@ async def test_entladen_beim_booten_verwirft_das_wartende_schalten(
     assert aufrufe == []
 
 
-async def test_diagnose_schwaerzt_die_geraete_im_aus_auftrag(
+async def test_diagnose_zeigt_die_geraete_im_aus_auftrag(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory
 ) -> None:
-    """E49: Geräte im Aus-Auftrag geschwärzt, der Sender nicht."""
+    """E94: Geräte und Sender im Aus-Auftrag stehen lesbar in der Diagnose."""
     mitschreiben(hass)
     entry = await aufbau(hass, freezer)
     await vorspulen(hass, freezer, tag(WINTER, "06:15:00"))
     diag = await async_get_config_entry_diagnostics(hass, entry)
     aus = diag["speicher"]["raeume"]["r1"]["aus"]
-    assert aus["lichter"] == "**REDACTED**"
-    assert aus["lautsprecher"] == "**REDACTED**"
+    assert aus["lichter"] == [LICHT]
+    assert aus["lautsprecher"] == LAUTSPRECHER
     assert aus["quelle"] == "SWR3"
 
 

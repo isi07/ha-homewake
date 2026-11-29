@@ -11,8 +11,10 @@ from datetime import time
 from custom_components.homewake.logic.person import (
     GRUND_KEIN_RAUM,
     KandidatTag,
+    LichtRadio,
     PersonStatus,
     PersonZustand,
+    Profil,
     TagInfo,
 )
 from tests.logic.test_person_wecken import (
@@ -112,3 +114,58 @@ def test_nach_dem_wecken_durch_die_ausnahme_zeigt_heute_den_plan() -> None:
     assert r.jetzt_geweckt
     assert r.ausnahme_loeschen
     assert (r.status_heute, r.grund_heute) == (PersonStatus.WERKTAG, "dienstag")
+
+
+# ------------------------------------------------------------ Licht/Radio pro Tag (E96)
+
+WUENSCHE = {
+    Profil.ZEITPLAN: LichtRadio(licht=True),
+    Profil.STANDARD: LichtRadio(radio=True),
+    Profil.AUSNAHME: LichtRadio(licht=True, radio=True),
+}
+
+
+def test_licht_radio_heute_und_morgen_aus_dem_profil_des_tags() -> None:
+    """Heute Werktag (Zeitplan-Licht), morgen Feiertag (Standard-Radio)."""
+    r = rechne(
+        eingaben(licht_radio=WUENSCHE, morgen=TagInfo(feiertag="Testtag")),
+        LEER,
+        DIENSTAG,
+        "04:00",
+    )
+    assert r.licht_radio_heute == LichtRadio(licht=True)
+    assert r.licht_radio_morgen == LichtRadio(radio=True)
+
+
+def test_licht_radio_nach_dem_wecken_bleiben_pro_tag() -> None:
+    """Nach dem Wecken zeigt heute weiter den Wunsch von heute."""
+    r = rechne(
+        eingaben(licht_radio=WUENSCHE, morgen=TagInfo(urlaub=True)),
+        GEWECKT,
+        DIENSTAG,
+        "07:00",
+    )
+    assert r.licht_radio_heute == LichtRadio(licht=True)
+    assert r.licht_radio_morgen == LichtRadio(radio=True)
+    # Der nächste Wecker ist morgen: dessen Wunsch wie bisher in licht_radio
+    assert r.licht_radio == r.licht_radio_morgen
+
+
+def test_licht_radio_der_ausnahme_am_tag_der_ausnahme() -> None:
+    """Ausnahme morgen 05:00 (heute schon geweckt): morgen Ausnahme-Licht/Radio."""
+    r = rechne(
+        eingaben(licht_radio=WUENSCHE, ausnahme_aktiv=True, ausnahme_zeit=time(5, 0)),
+        GEWECKT,
+        DIENSTAG,
+        "07:00",
+    )
+    assert r.licht_radio_heute == LichtRadio(licht=True)
+    assert r.licht_radio_morgen == LichtRadio(licht=True, radio=True)
+
+
+def test_licht_radio_auch_ohne_raum() -> None:
+    """Inaktiv: Wunsch der Person trotzdem pro Tag (für die Karte)."""
+    r = rechne(
+        eingaben(licht_radio=WUENSCHE, raum_zugeordnet=False), LEER, DIENSTAG, "04:00"
+    )
+    assert r.licht_radio_heute == LichtRadio(licht=True)

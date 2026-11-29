@@ -8,12 +8,18 @@ from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.config_entries import ConfigSubentry
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import SUBENTRY_PERSON, SUBENTRY_RAUM
 from .coordinator import HomeWakeConfigEntry, HomeWakeCoordinator
-from .entity import HomeWakePersonEntity, HomeWakeRaumEntity
+from .entity import (
+    HomeWakeEntity,
+    HomeWakePersonEntity,
+    HomeWakeRaumEntity,
+    entities_abgleichen,
+)
 from .logic.person import PersonStatus
 from .logic.raum import RaumErgebnis
 
@@ -26,31 +32,30 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Legt die Sensoren pro Person und Raum an (am Gerät des Untereintrags)."""
-    coordinator = entry.runtime_data
-    for subentry in entry.subentries.values():
-        if subentry.subentry_type == SUBENTRY_RAUM:
-            async_add_entities(
-                [
-                    RaumWeckzeitSensor(coordinator, subentry, "weckzeit"),
-                    *(
-                        RaumZeitSensor(coordinator, subentry, schluessel)
-                        for schluessel in RAUM_ZEITEN
-                        if schluessel != "weckzeit"
-                    ),
-                ],
-                config_subentry_id=subentry.subentry_id,
-            )
-            continue
-        if subentry.subentry_type != SUBENTRY_PERSON:
-            continue
-        async_add_entities(
-            [
-                NaechsterWeckerSensor(coordinator, subentry, "naechster_wecker"),
-                NaechstesTagesendeSensor(coordinator, subentry, "naechstes_tagesende"),
-                StatusSensor(coordinator, subentry, "status"),
-            ],
-            config_subentry_id=subentry.subentry_id,
-        )
+    entities_abgleichen(hass, entry, async_add_entities, Platform.SENSOR, _entities)
+
+
+def _entities(
+    coordinator: HomeWakeCoordinator, subentry: ConfigSubentry
+) -> list[HomeWakeEntity]:
+    """Sensoren eines Untereintrags."""
+    if subentry.subentry_type == SUBENTRY_RAUM:
+        return [
+            RaumWeckzeitSensor(coordinator, subentry, "weckzeit"),
+            RaumWeckzeitMorgenSensor(coordinator, subentry, "weckzeit_morgen"),
+            *(
+                RaumZeitSensor(coordinator, subentry, schluessel)
+                for schluessel in RAUM_ZEITEN
+                if schluessel not in ("weckzeit", "weckzeit_morgen")
+            ),
+        ]
+    if subentry.subentry_type == SUBENTRY_PERSON:
+        return [
+            NaechsterWeckerSensor(coordinator, subentry, "naechster_wecker"),
+            NaechstesTagesendeSensor(coordinator, subentry, "naechstes_tagesende"),
+            StatusSensor(coordinator, subentry, "status"),
+        ]
+    return []
 
 
 class NaechsterWeckerSensor(HomeWakePersonEntity, SensorEntity):
@@ -99,7 +104,8 @@ class StatusSensor(HomeWakePersonEntity, SensorEntity):
     def extra_state_attributes(self) -> Mapping[str, Any] | None:
         """Grund, Licht/Radio, Kandidat, Tagesbeginn/-ende heute/morgen (E16).
 
-        Dazu Status und Grund für heute und morgen (Karte, E70). Mit Schule
+        Dazu Status, Grund und Licht/Radio-Wunsch für heute und morgen (Karte,
+        E70, E96). Mit Schule
         zusätzlich Schule, geladene Ferien und Stand (E40, E41).
         """
         e = self.ergebnis
@@ -119,6 +125,10 @@ class StatusSensor(HomeWakePersonEntity, SensorEntity):
             "grund_heute": e.grund_heute,
             "status_morgen": e.status_morgen.value,
             "grund_morgen": e.grund_morgen,
+            "licht_heute": e.licht_radio_heute.licht,
+            "radio_heute": e.licht_radio_heute.radio,
+            "licht_morgen": e.licht_radio_morgen.licht,
+            "radio_morgen": e.licht_radio_morgen.radio,
         }
 
 
@@ -162,15 +172,41 @@ class RaumWeckzeitSensor(RaumZeitSensor):
 
     @property
     def extra_state_attributes(self) -> Mapping[str, Any] | None:
-        """Personen, weckende Personen, Licht/Radio/Favorit, Quelle (3.7)."""
+        """Personen, Weckende, Licht/Radio (Wunsch, geplant), Favorit, Quelle.
+
+        Geplant = gewünscht und Gerät im Raum (3.7, E96).
+        """
         e = self.ergebnis
         if e is None:
             return None
+        licht, radio = self.coordinator.geplant(self._sid, licht=e.licht, radio=e.radio)
         return {
             "personen": list(e.personen),
             "weckende": list(e.weckende),
             "licht": e.licht,
             "radio": e.radio,
+            "licht_geplant": licht,
+            "radio_geplant": radio,
             "favorit": e.favorit,
             "quelle": e.quelle.value,
+        }
+
+
+class RaumWeckzeitMorgenSensor(RaumZeitSensor):
+    """Weckzeit des Raums morgen, mit Licht/Radio (E96)."""
+
+    @property
+    def extra_state_attributes(self) -> Mapping[str, Any] | None:
+        """Licht/Radio der Weckenden von morgen: Wunsch und geplant."""
+        e = self.ergebnis
+        if e is None:
+            return None
+        licht, radio = self.coordinator.geplant(
+            self._sid, licht=e.licht_morgen, radio=e.radio_morgen
+        )
+        return {
+            "licht": e.licht_morgen,
+            "radio": e.radio_morgen,
+            "licht_geplant": licht,
+            "radio_geplant": radio,
         }

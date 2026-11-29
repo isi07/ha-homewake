@@ -34,6 +34,12 @@ export interface Tag {
   status: string | null;
   grund: string | null;
   ereignisse: Ereignis[];
+  /**
+   * Licht bzw. Radio beim Wecker dieses Tags (E96): bei Personen ihr Wunsch,
+   * bei Räumen, was geplant ist (Wunsch und Gerät). null = unbekannt.
+   */
+  licht: boolean | null;
+  radio: boolean | null;
 }
 
 /** Name mit Ziel für einen Sprung (id = Untereintrag, null = kein Ziel). */
@@ -204,6 +210,12 @@ function ereignis(
   ];
 }
 
+/** Attribut als Wahrheitswert; null, wenn es fehlt oder kein boolean ist. */
+function jaNein(s: HassEntityState | null, attribut: string): boolean | null {
+  const wert = s?.attributes[attribut];
+  return typeof wert === "boolean" ? wert : null;
+}
+
 function verfuegbar(hass: Hass, o: Objekt, schluessel: string): boolean {
   const s = zustand(hass, o, schluessel);
   return s !== null && s.state !== "unavailable";
@@ -268,6 +280,8 @@ export function personAnsicht(
         ...ereignis("wecker", beginn, jetzt, naechster),
         ...ereignis("ende", attr(`tagesende_${wann}`), jetzt),
       ],
+      licht: jaNein(status, `licht_${wann}`),
+      radio: jaNein(status, `radio_${wann}`),
     };
   };
 
@@ -312,6 +326,7 @@ export function raumAnsicht(
     wecker.find((w) => w !== null && w.getTime() > jetzt.getTime()) ?? null;
   const tag = (zusatz: "" | "_morgen", w: Date | null): Tag => {
     const beginn = zeitVon(hass, o, `tagesbeginn${zusatz}`);
+    const sensor = zustand(hass, o, `weckzeit${zusatz}`);
     return {
       datum: w ?? beginn,
       status: null,
@@ -321,6 +336,8 @@ export function raumAnsicht(
         ...ereignis("beginn", beginn, jetzt),
         ...ereignis("ende", zeitVon(hass, o, `tagesende${zusatz}`), jetzt),
       ],
+      licht: jaNein(sensor, "licht_geplant"),
+      radio: jaNein(sensor, "radio_geplant"),
     };
   };
   const weckzeit = zustand(hass, o, "weckzeit");

@@ -24,6 +24,39 @@ Regeln für die Pflege (E87):
 
 ## [Unveröffentlicht]
 
+## [0.3.0] – 2026-11-29
+
+### Neu
+
+- Der Radio-Favorit einer Person lässt sich auch ohne Raum (oder in einem Raum ohne
+  Lautsprecher) wählen: Die Auswahl zeigt dann die Favoriten aller Lautsprecher der
+  HomeWake-Räume, ohne Doppelte (E95).
+- Die Karte zeigt beim Wecker heute und morgen kleine Symbole für Licht und Radio (bei Personen
+  ihr Wunsch, bei Räumen, was wirklich geschaltet wird) und in der Raumansicht zusätzlich
+  wach/schläft. Dafür haben die Weckzeit-Sensoren der Räume und der Status-Sensor der Personen
+  neue Attribute (E96).
+
+### Geändert
+
+- Neue, gelöschte und umbenannte Personen und Räume, ein Lautsprecherwechsel und das erste bzw.
+  letzte Licht laden HomeWake nicht mehr neu; die übrigen Entities bleiben dabei verfügbar (E97).
+- Wird eine Person oder ein Raum in HomeWake umbenannt, folgen Gerätename und die automatisch
+  erzeugten Entity-IDs dem neuen Namen; selbst geänderte IDs bleiben. Automationen, die eine alte
+  ID nutzen, müssen danach angepasst werden (E97).
+- Laufende Einschaltversuche beim Wecken enden nicht mehr, wenn eine andere Person oder ein
+  anderer Raum geändert wird, sondern nur noch, wenn ihr Raum gelöscht wird (E98).
+- Die Diagnose-Datei zeigt Namen von Personen und Räumen, Bereiche, Lampen, Lautsprecher,
+  Urlaubskalender und Schule lesbar, damit sie bei der Fehlersuche hilft; vom Urlaub stehen
+  weiter nur heute und morgen darin. Vor dem öffentlichen Teilen bitte prüfen (E94).
+- Neue Räume schlagen 13 % statt 30 % als Lautstärke beim Wecken vor; bestehende Räume behalten
+  ihren Wert (E100).
+
+### Behoben
+
+- Im Raum-Dialog blieben Helligkeit und Sonnenstand stehen, nachdem die letzte Lampe wieder
+  entfernt wurde, die Lautstärke verschwand dagegen mit dem Lautsprecher. Jetzt stehen alle drei
+  Werte immer im Dialog und wirken nur mit Lichtern bzw. Lautsprecher (E99).
+
 ## [0.2.0] – 2026-11-27
 
 Erste öffentliche Version.

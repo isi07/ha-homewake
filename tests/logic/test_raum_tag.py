@@ -152,6 +152,20 @@ def test_morgen_nimmt_die_morgen_werte_der_personen() -> None:
     )
 
 
+def test_morgen_nimmt_den_wunsch_der_personen_fuer_morgen() -> None:
+    """E96: Licht/Radio für morgen aus dem Wunsch der Person für morgen.
+
+    Auch solange der nächste Wecker der Person noch heute ist.
+    """
+    p = replace(
+        person("C", ("06:30", "22:00"), morgen=("05:45", "21:00")),
+        licht_radio_morgen=LichtRadio(radio=True),
+        favorit="hr3",
+    )
+    t = aggregiere_tag(eingaben(p), KandidatTag.MORGEN, heute=DIENSTAG, zeitzone=BERLIN)
+    assert (t.licht, t.radio, t.favorit) == (False, True, "hr3")
+
+
 # ---------------------------------------------------------------- Standardplan
 
 

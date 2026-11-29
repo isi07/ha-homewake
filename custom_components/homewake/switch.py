@@ -6,12 +6,13 @@ from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigSubentry
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import SUBENTRY_PERSON
 from .coordinator import HomeWakeConfigEntry, HomeWakeCoordinator
-from .entity import HomeWakePersonEntity
+from .entity import HomeWakePersonEntity, entities_abgleichen
 from .logic.haus import PersonBedienung
 from .logic.person import LichtRadio, Profil
 
@@ -31,20 +32,22 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Legt pro Person den Ausnahme-Schalter und sechs Licht/Radio-Schalter an."""
-    coordinator = entry.runtime_data
-    for subentry in entry.subentries.values():
-        if subentry.subentry_type != SUBENTRY_PERSON:
-            continue
-        async_add_entities(
-            [
-                AusnahmeSchalter(coordinator, subentry, "ausnahme"),
-                *(
-                    LichtRadioSchalter(coordinator, subentry, schluessel)
-                    for schluessel in LICHT_RADIO
-                ),
-            ],
-            config_subentry_id=subentry.subentry_id,
-        )
+    entities_abgleichen(hass, entry, async_add_entities, Platform.SWITCH, _entities)
+
+
+def _entities(
+    coordinator: HomeWakeCoordinator, subentry: ConfigSubentry
+) -> list[_BedienSchalter]:
+    """Schalter einer Person (Räume haben keine)."""
+    if subentry.subentry_type != SUBENTRY_PERSON:
+        return []
+    return [
+        AusnahmeSchalter(coordinator, subentry, "ausnahme"),
+        *(
+            LichtRadioSchalter(coordinator, subentry, schluessel)
+            for schluessel in LICHT_RADIO
+        ),
+    ]
 
 
 class _BedienSchalter(HomeWakePersonEntity, SwitchEntity):

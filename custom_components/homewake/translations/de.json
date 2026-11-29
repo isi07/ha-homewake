@@ -379,10 +379,10 @@
             "klemm_beginn": "Wie lange nach der Weckzeit der Tagesbeginn höchstens an die Dämmerung angepasst wird (0 = nie).",
             "klemm_ende": "Wie lange vor dem Tagesende es höchstens an die Dämmerung angepasst wird (0 = nie).",
             "lichter": "Werden beim Wecken eingeschaltet.",
-            "helligkeit": "Helligkeit beim Wecken.",
-            "elevation": "Licht nur einschalten, solange die Sonne unter diesem Stand ist.",
+            "helligkeit": "Helligkeit beim Wecken. Wirkt nur mit Lichtern.",
+            "elevation": "Licht nur einschalten, solange die Sonne unter diesem Stand ist. Wirkt nur mit Lichtern.",
             "lautsprecher": "Spielt beim Wecken das Radio.",
-            "lautstaerke": "Lautstärke beim Wecken.",
+            "lautstaerke": "Lautstärke beim Wecken. Wirkt nur mit Lautsprecher.",
             "dauer": "Nach dieser Zeit schalten Licht und Radio wieder aus."
           },
           "sections": {
@@ -506,10 +506,10 @@
             "klemm_beginn": "Wie lange nach der Weckzeit der Tagesbeginn höchstens an die Dämmerung angepasst wird (0 = nie).",
             "klemm_ende": "Wie lange vor dem Tagesende es höchstens an die Dämmerung angepasst wird (0 = nie).",
             "lichter": "Werden beim Wecken eingeschaltet.",
-            "helligkeit": "Helligkeit beim Wecken.",
-            "elevation": "Licht nur einschalten, solange die Sonne unter diesem Stand ist.",
+            "helligkeit": "Helligkeit beim Wecken. Wirkt nur mit Lichtern.",
+            "elevation": "Licht nur einschalten, solange die Sonne unter diesem Stand ist. Wirkt nur mit Lichtern.",
             "lautsprecher": "Spielt beim Wecken das Radio.",
-            "lautstaerke": "Lautstärke beim Wecken.",
+            "lautstaerke": "Lautstärke beim Wecken. Wirkt nur mit Lautsprecher.",
             "dauer": "Nach dieser Zeit schalten Licht und Radio wieder aus."
           },
           "sections": {
@@ -732,6 +732,18 @@
               "sonntag": "Sonntag",
               "kein_raum": "Kein Raum"
             }
+          },
+          "licht_heute": {
+            "name": "Licht heute"
+          },
+          "radio_heute": {
+            "name": "Radio heute"
+          },
+          "licht_morgen": {
+            "name": "Licht morgen"
+          },
+          "radio_morgen": {
+            "name": "Radio morgen"
           }
         }
       },
@@ -749,6 +761,12 @@
           },
           "radio": {
             "name": "Radio"
+          },
+          "licht_geplant": {
+            "name": "Licht geplant"
+          },
+          "radio_geplant": {
+            "name": "Radio geplant"
           },
           "favorit": {
             "name": "Favorit"
@@ -769,7 +787,21 @@
         "name": "Tagesende"
       },
       "weckzeit_morgen": {
-        "name": "Weckzeit morgen"
+        "name": "Weckzeit morgen",
+        "state_attributes": {
+          "licht": {
+            "name": "Licht"
+          },
+          "radio": {
+            "name": "Radio"
+          },
+          "licht_geplant": {
+            "name": "Licht geplant"
+          },
+          "radio_geplant": {
+            "name": "Radio geplant"
+          }
+        }
       },
       "tagesbeginn_morgen": {
         "name": "Tagesbeginn morgen"
