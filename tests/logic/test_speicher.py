@@ -15,6 +15,8 @@ from custom_components.homewake.logic.raum import RaumQuelle, RaumWecken, RaumZu
 from custom_components.homewake.logic.speicher import (
     aus_auftrag_aus_json,
     aus_auftrag_zu_json,
+    feiertage_aus_json,
+    feiertage_zu_json,
     person_bedienung_aus_json,
     person_bedienung_zu_json,
     person_zustand_aus_json,
@@ -231,3 +233,61 @@ def test_aus_auftrag_hin_und_zurueck() -> None:
 def test_aus_auftrag_unlesbar_ist_keiner(daten: object) -> None:
     """Fehlende oder kaputte Daten ergeben keinen Aus-Auftrag."""
     assert aus_auftrag_aus_json(daten) is None
+
+
+# ---------------------------------------------------------------- Feiertage (E102)
+
+ORT = ("DE", "HE", "de")
+
+
+def test_feiertage_hin_und_zurueck() -> None:
+    """Gespeicherte Feiertage gelten wieder, wenn der Ort gleich ist (E102)."""
+    tage = {date(2026, 5, 1): "Erster Mai", date(2026, 5, 14): "Christi Himmelfahrt"}
+    daten = feiertage_zu_json(ORT, tage)
+    assert daten == {
+        "ort": ["DE", "HE", "de"],
+        "tage": {"2026-05-01": "Erster Mai", "2026-05-14": "Christi Himmelfahrt"},
+    }
+    assert feiertage_aus_json(daten, ORT) == tage
+
+
+def test_feiertage_ohne_region_hin_und_zurueck() -> None:
+    """Ohne Region (None) bleibt der Ort vergleichbar."""
+    ort = ("FR", None, "de")
+    tage = {date(2026, 7, 14): "Nationalfeiertag"}
+    assert feiertage_aus_json(feiertage_zu_json(ort, tage), ort) == tage
+
+
+def test_feiertage_ohne_ort_nichts_speichern() -> None:
+    """Ohne Land gibt es nichts zu speichern und nichts zu lesen."""
+    assert feiertage_zu_json(None, {}) is None
+    assert feiertage_aus_json({"ort": None, "tage": {}}, None) == {}
+
+
+@pytest.mark.parametrize(
+    "ort",
+    [("DE", "NI", "de"), ("AT", "HE", "de"), ("DE", "HE", "en"), ("DE", None, "de")],
+    ids=["region", "land", "sprache", "ohne_region"],
+)
+def test_feiertage_anderer_ort_zaehlt_nicht(ort: tuple[str, str | None, str]) -> None:
+    """Gehören die gespeicherten Feiertage zu einem anderen Ort: keine (E102)."""
+    daten = feiertage_zu_json(ORT, {date(2026, 5, 1): "Erster Mai"})
+    assert feiertage_aus_json(daten, ort) == {}
+
+
+@pytest.mark.parametrize(
+    "daten",
+    [
+        None,
+        "kaputt",
+        {},
+        {"ort": ["DE", "HE", "de"]},
+        {"ort": "DE", "tage": {}},
+        {"ort": ["DE", "HE", "de"], "tage": []},
+        {"ort": ["DE", "HE", "de"], "tage": {"kein Datum": "Erster Mai"}},
+        {"ort": ["DE", "HE", "de"], "tage": {"2026-05-01": 1}},
+    ],
+)
+def test_feiertage_unlesbar_sind_keine(daten: object) -> None:
+    """Alter oder kaputter Speicherinhalt ergibt keine Feiertage, ohne Fehler."""
+    assert feiertage_aus_json(daten, ORT) == {}

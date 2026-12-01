@@ -94,8 +94,11 @@ from .logic.schulferien import (
 )
 from .logic.sonnenstand import STANDARD_SONNENSTAND, grad
 from .logic.speicher import (
+    FeiertagOrt,
     aus_auftrag_aus_json,
     aus_auftrag_zu_json,
+    feiertage_aus_json,
+    feiertage_zu_json,
     person_bedienung_aus_json,
     person_bedienung_zu_json,
     person_zustand_aus_json,
@@ -131,6 +134,8 @@ HINWEISE_PRO_UNTEREINTRAG = (
 )
 # Reparatur-Hinweis erst nach dieser Ausfallzeit (kein Aufblitzen beim Start, E39)
 KALENDER_HINWEIS_NACH = timedelta(minutes=30)
+# Gespeicherte Feiertage: heute bis so viele Tage voraus (E106)
+FEIERTAGE_VORRAT_TAGE = 31
 
 STORE_VERSION = 1
 SPEICHER_VERZOEGERUNG = 1.0  # Sekunden
@@ -153,7 +158,7 @@ def schul_hinweis_id(schluessel: str) -> str:
     return f"{ISSUE_SCHULFERIEN}_{kurz}"
 
 
-type Ort = tuple[str, str | None, str]  # Land, Region, Sprache der Feiertage
+type Ort = FeiertagOrt  # Land, Region, Sprache der Feiertage
 
 
 class HomeWakeCoordinator(DataUpdateCoordinator[HausErgebnis]):
@@ -178,12 +183,15 @@ class HomeWakeCoordinator(DataUpdateCoordinator[HausErgebnis]):
             hass, entry, self._auftraege_geaendert, self._ohne_liste_melden
         )
         self._im_lauf = False
-        # Feiertage pro (Land, Region, Sprache, Jahr), vorab geladen (E45);
+        # Feiertage pro (Land, Region, Sprache, Jahr) aus der Bibliothek (E45, E102);
         # Orte, für die das Laden gescheitert ist, und der laufende Nachlade-Abruf
         self._feiertage: dict[tuple[str, str | None, str, int], dict[date, str]] = {}
         self._feiertage_gescheitert: set[Ort] = set()
         self._feiertage_fehler = False
         self._feiertage_abruf: asyncio.Task[None] | None = None
+        # Feiertage aus dem Speicher (Ort, heute bis in 31 Tage): gelten nach dem
+        # Start, bis die Bibliothek geantwortet hat (E102, E106)
+        self._feiertage_gespeichert: tuple[Ort | None, dict[date, str]] = (None, {})
         # Zuletzt gelesener Urlaub pro Person und Tag (E38); bleibt bei Ausfall
         self._urlaub: dict[str, dict[date, bool]] = {}
         # Urlaubskalender pro Person (Stand des letzten Laufs), deren Beobachtung,
@@ -231,6 +239,11 @@ class HomeWakeCoordinator(DataUpdateCoordinator[HausErgebnis]):
             self._zustaende[sid] = person_zustand_aus_json(daten.get("zustand"))
             self._urlaub[sid] = urlaub_aus_json(daten.get("urlaub"))
         self._alte_kalender_hinweise_entfernen()
+        ort = self._feiertag_ort()
+        self._feiertage_gespeichert = (
+            ort,
+            feiertage_aus_json(gespeichert.get("feiertage"), ort),
+        )
         gespeicherte_schulen = gespeichert.get("schulferien") or {}
         for schluessel in self.schulen():
             self._schulen[schluessel] = schulferien_aus_json(
@@ -253,11 +266,16 @@ class HomeWakeCoordinator(DataUpdateCoordinator[HausErgebnis]):
             bedienung = daten.get("bedienung") or {}
             favorit = bedienung.get("standard_favorit")
             self._standard_favorit[sid] = favorit if isinstance(favorit, str) else None
-        # Feiertage für dieses und das nächste Jahr vorab laden: Hier darf
-        # gewartet werden, es läuft noch kein Lauf (E45).
-        if (ort := self._feiertag_ort()) is not None:
+        # Feiertage gelten zuerst aus dem Speicher. Dieses und nächstes Jahr fragt
+        # eine Hintergrund-Aufgabe die Bibliothek; das Einrichten wartet nicht
+        # darauf, denn beim Start von HA ist der Import-Executor lange belegt (E102).
+        if ort is not None:
             jahr = dt_util.now().year
-            await self._feiertage_laden(ort, [jahr, jahr + 1])
+            self._feiertage_abruf = self.config_entry.async_create_background_task(
+                self.hass,
+                self._feiertage_nachladen(ort, [jahr, jahr + 1]),
+                "homewake_feiertage",
+            )
         # Favoritenlisten folgen den Lautsprechern der Räume (E33).
         self._lautsprecher_pflegen()
         self._abmelden.append(
@@ -925,7 +943,8 @@ class HomeWakeCoordinator(DataUpdateCoordinator[HausErgebnis]):
         """Reine Rechnung mit den aktuellen Eingaben (ohne etwas zu übernehmen).
 
         Alle Teile eines Laufs nutzen dasselbe „jetzt“ (5.1). Feiertage kommen
-        aus den vorab geladenen Jahren; fehlt ein Jahr noch, gilt kein Feiertag.
+        aus den geladenen Jahren, bis dahin aus dem Speicher (E102); fehlt ein
+        Tag in beiden, gilt kein Feiertag.
         """
         jetzt = jetzt or dt_util.now()
         personen = self._personen_konfig()
@@ -983,14 +1002,39 @@ class HomeWakeCoordinator(DataUpdateCoordinator[HausErgebnis]):
         )
 
     def _feiertag_namen(self, heute: date) -> tuple[str | None, str | None]:
-        """Namen der Feiertage heute und morgen aus den geladenen Jahren."""
+        """Namen der Feiertage heute und morgen."""
         if (ort := self._feiertag_ort()) is None:
             return None, None
-        namen: list[str | None] = []
-        for tag in (heute, heute + timedelta(days=1)):
-            tabelle = self._feiertage.get((*ort, tag.year))
-            namen.append(tabelle.get(tag) if tabelle is not None else None)
-        return namen[0], namen[1]
+        return (
+            self._feiertag_name(ort, heute),
+            self._feiertag_name(ort, heute + timedelta(days=1)),
+        )
+
+    def _feiertag_name(self, ort: Ort, tag: date) -> str | None:
+        """Name des Feiertags am Tag: aus dem geladenen Jahr, sonst aus dem Speicher.
+
+        Der Speicher gilt nur für denselben Ort (E102); ist das Jahr aus der
+        Bibliothek geladen, zählt nur noch diese.
+        """
+        if (tabelle := self._feiertage.get((*ort, tag.year))) is not None:
+            return tabelle.get(tag)
+        gespeichert_ort, tage = self._feiertage_gespeichert
+        return tage.get(tag) if gespeichert_ort == ort else None
+
+    def _feiertage_vorrat(self) -> dict[date, str]:
+        """Feiertage von heute bis in 31 Tagen, wie HomeWake sie kennt (E106).
+
+        Das wird gespeichert und nach einem Neustart sofort genutzt.
+        """
+        if (ort := self._feiertag_ort()) is None:
+            return {}
+        heute = dt_util.now().date()
+        tage = (heute + timedelta(days=n) for n in range(FEIERTAGE_VORRAT_TAGE + 1))
+        return {
+            tag: name
+            for tag in tage
+            if (name := self._feiertag_name(ort, tag)) is not None
+        }
 
     @callback
     def _feiertage_pflegen(self, jetzt: datetime) -> None:
@@ -1001,7 +1045,7 @@ class HomeWakeCoordinator(DataUpdateCoordinator[HausErgebnis]):
         für diesen Ort schon gescheitert, wird es erst nach einer Änderung oder
         einem Neustart wieder versucht.
         """
-        if (ort := self._feiertag_ort()) is None:
+        if self._beendet or (ort := self._feiertag_ort()) is None:
             return
         jahre = [jetzt.year, jetzt.year + 1]
         # Nur die gerade gebrauchten Jahre behalten.
@@ -1020,18 +1064,38 @@ class HomeWakeCoordinator(DataUpdateCoordinator[HausErgebnis]):
         )
 
     async def _feiertage_nachladen(self, ort: Ort, jahre: list[int]) -> None:
-        """Fehlende Jahre im Hintergrund laden, danach neu rechnen.
+        """Jahre im Hintergrund aus der Bibliothek laden (E45, E102).
 
-        Ein unerwarteter Fehler wird mit Traceback geloggt; gerechnet wird
-        trotzdem (ohne Feiertage dieses Orts).
+        Ändert sich dadurch, was HomeWake für die nächsten 31 Tage kennt (oder
+        hat sich der Ort inzwischen geändert), wird sofort gespeichert und neu
+        gerechnet; der Lauf lädt dann ggf. den neuen Ort nach. Ein unerwarteter
+        Fehler wird mit Traceback geloggt; gerechnet wird trotzdem (mit dem, was
+        vorliegt).
         """
+        vorher = self._feiertage_vorrat()
         try:
             await self._feiertage_laden(ort, jahre)
         except Exception:
             _LOGGER.exception("Unerwarteter Fehler beim Laden der Feiertage")
         finally:
             self._feiertage_abruf = None
+        if self._beendet:  # inzwischen entladen: nichts mehr speichern oder rechnen
+            return
+        if ort == self._feiertag_ort() and self._feiertage_vorrat() == vorher:
+            return
+        await self._store.async_save(self._speicherdaten())
         await self.async_refresh()
+
+    async def _feiertage_berechnen(
+        self, land: str, region: str | None, jahr: int, sprache: str
+    ) -> dict[date, str]:
+        """Feiertage eines Jahres aus der Bibliothek, im Import-Executor.
+
+        Eigene Methode, damit Tests die Antwort der Bibliothek zurückhalten können.
+        """
+        return await self.hass.async_add_import_executor_job(
+            feiertage.feiertage, land, region, jahr, sprache
+        )
 
     async def _feiertage_laden(self, ort: Ort, jahre: list[int]) -> None:
         """Feiertage der Jahre über die Bibliothek ``holidays`` laden.
@@ -1043,10 +1107,8 @@ class HomeWakeCoordinator(DataUpdateCoordinator[HausErgebnis]):
         geklappt = False
         try:
             for jahr in jahre:
-                self._feiertage[
-                    (*ort, jahr)
-                ] = await self.hass.async_add_import_executor_job(
-                    feiertage.feiertage, land, region, jahr, sprache
+                self._feiertage[(*ort, jahr)] = await self._feiertage_berechnen(
+                    land, region, jahr, sprache
                 )
             geklappt = True
         except (NotImplementedError, KeyError, ValueError) as err:
@@ -1717,6 +1779,9 @@ class HomeWakeCoordinator(DataUpdateCoordinator[HausErgebnis]):
                 )
                 for schluessel in self.schulen()
             },
+            "feiertage": feiertage_zu_json(
+                self._feiertag_ort(), self._feiertage_vorrat()
+            ),
         }
 
     # ------------------------------------------------------------ Diagnose

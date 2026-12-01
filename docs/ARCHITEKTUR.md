@@ -13,8 +13,7 @@
 HomeWake ist ein Wecker für ein Haus mit mehreren Personen und Räumen in Home Assistant. Es
 berechnet für jede Person die nächste Weckzeit (abhängig von Zeitplan, Ausnahme, Urlaub,
 Schulferien, Feiertagen und Wochenende), fasst das pro Raum zusammen, schaltet zur Weckzeit Licht
-und Radio und liefert pro Raum einen Tag/Nacht-Status, z. B. für eine Rollladen-Steuerung wie
-Adaptive Cover Pro.
+und Radio und liefert pro Raum einen Tag/Nacht-Status, z. B. für eine Rollladen-Steuerung.
 
 ### 1.1 Drei Schichten
 
@@ -118,7 +117,7 @@ wird nur neu gerechnet, nicht der ganze Eintrag neu geladen.
 
 | Konfiguration | Zweck |
 |---|---|
-| Land, Bundesland (ggf. weitere Region) | **Feiertage**, gelten für alle Personen. Berechnet offline mit der Python-Bibliothek `holidays` (dieselbe, die HAs `workday`/`holiday` nutzen), inkl. Name des Feiertags (E9). |
+| Land, Bundesland (ggf. weitere Region) | **Feiertage**, gelten für alle Personen. Berechnet offline mit der Python-Bibliothek `holidays` (dieselbe, die HAs `workday`/`holiday` nutzen), inkl. Name des Feiertags (E9). Die Feiertage der nächsten 31 Tage merkt sich HomeWake im Speicher und rechnet nach einem Neustart sofort damit; die Bibliothek fragt danach eine Hintergrund-Aufgabe (E102, E106, 5.1). |
 | Sonnenstand morgens / abends | Für die Klemmung (4.6). HomeWake berechnet Dawn/Dusk selbst aus dem HA-Standort (E30), getrennt wählbar für morgens und abends: Astronomische Dämmerung −18°, Nautische −12°, **Bürgerliche −6° (Standard)**, Blaue Stunde Ende/Goldene Stunde Beginn −4°, Sonnenaufgang/-untergang (oberer Sonnenrand am Horizont, scheinbar −0,27°), Horizont 0°, Goldene Stunde Ende +6°, oder frei wählbare Gradzahl (−18° bis +10°; Feld erscheint nur bei dieser Wahl). |
 
 Wochenende (Samstag, Sonntag) gilt für alle gleich.
@@ -138,13 +137,13 @@ Wochenende (Samstag, Sonntag) gilt für alle gleich.
 
 | Entity | Typ | Inhalt |
 |---|---|---|
-| Raum | `select` | nur Räume mit „Personen zuordenbar = ja“, plus „kein Raum“. Intern wird die ID des Raums gespeichert, nicht der Name; Attribut `raum_id` (E11, E70). |
+| Raum | `select` (Konfiguration) | nur Räume mit „Personen zuordenbar = ja“, plus „kein Raum“. Intern wird die ID des Raums gespeichert, nicht der Name; Attribut `raum_id` (E11, E70). |
 | Ausnahme aktiv | `switch` | gilt einmal, wird nach dem Wecken gelöscht |
 | Ausnahme-Weckzeit | `time` | ohne eigene Uhrzeit der Beginn der Standard-Zeile; nach der Ausnahme zurück darauf (E63, E71) |
 | Zeitplan-Licht, Zeitplan-Radio | `switch` | gilt, wenn die eigene Zeit des Wochentags gilt |
 | Standard-Licht, Standard-Radio | `switch` | gilt, wenn die Standard-Zeile gilt |
 | Ausnahme-Licht, Ausnahme-Radio | `switch` | gilt, wenn eine Ausnahme aktiv ist |
-| Radio-Favorit | `select` | „kein Favorit“ oder eine Quelle/ein Favorit des Lautsprechers im Raum der Person; ohne Raum oder in einem Raum ohne Lautsprecher die Favoriten aller Raum-Lautsprecher (Räume nach Namen, ohne Doppelte, E95). Die Auswahl passt sich Raum und Favoritenlisten an (E33); ein gewählter Favorit bleibt als Option stehen |
+| Radio-Favorit | `select` (Konfiguration) | „kein Favorit“ oder eine Quelle/ein Favorit des Lautsprechers im Raum der Person; ohne Raum oder in einem Raum ohne Lautsprecher die Favoriten aller Raum-Lautsprecher (Räume nach Namen, ohne Doppelte, E95). Die Auswahl passt sich Raum und Favoritenlisten an (E33); ein gewählter Favorit bleibt als Option stehen |
 
 **Ausgabe** (Sensoren)
 
@@ -152,7 +151,7 @@ Wochenende (Samstag, Sonntag) gilt für alle gleich.
 |---|---|---|
 | Nächster Wecker | `sensor` (timestamp) | |
 | Nächstes Tagesende | `sensor` (timestamp) | |
-| Status | `sensor` (enum) | Ausnahme, Urlaub, Schulferien, Feiertag, Wochenende, Werktag, Inaktiv. Attribute: Grund (Wochentag bzw. `kein_raum` als übersetzter Schlüssel, Feiertags- und Ferienname als Text, E48), Licht/Radio fürs nächste Wecken, Kandidat heute/morgen, Tagesbeginn und Tagesende heute und morgen (E16; Tagesbeginn inkl. Ausnahme, heute nach dem Wecken der tatsächliche Weckzeitpunkt). Status und Grund je Tag: `status_heute`, `grund_heute`, `status_morgen`, `grund_morgen` (E70). Licht/Radio-Wunsch je Tag aus dem Profil des Tags (Ausnahme-Profil, wenn an dem Tag eine Ausnahme ansteht): `licht_heute`, `radio_heute`, `licht_morgen`, `radio_morgen` (E96), auch ohne Raum. Mit Schule zusätzlich `schule` (vollständiger Auswahlweg mit Schule, E44), `schulferien` (geladene heutige und künftige Ferien mit Name, Beginn, Ende) und `schulferien_stand` (letzter erfolgreicher Abruf); diese drei werden nicht im Verlauf aufgezeichnet |
+| Status nächster Wecker | `sensor` (enum) | Name seit 0.4.0, vorher „Status“; bestehende Installationen behalten die Entity-ID `…_status`, neue eine ID aus dem übersetzten Namen, z. B. `…_status_nachster_wecker` (deutsch) bzw. `…_next_alarm_status` (englisch) (E104). Werte: Ausnahme, Urlaub, Schulferien, Feiertag, Wochenende, Werktag, Inaktiv. Attribute: Grund (Wochentag bzw. `kein_raum` als übersetzter Schlüssel, Feiertags- und Ferienname als Text, E48), Licht/Radio fürs nächste Wecken, Kandidat heute/morgen, Tagesbeginn und Tagesende heute und morgen (E16; Tagesbeginn inkl. Ausnahme, heute nach dem Wecken der tatsächliche Weckzeitpunkt). Status und Grund je Tag: `status_heute`, `grund_heute`, `status_morgen`, `grund_morgen` (E70). Licht/Radio-Wunsch je Tag aus dem Profil des Tags (Ausnahme-Profil, wenn an dem Tag eine Ausnahme ansteht): `licht_heute`, `radio_heute`, `licht_morgen`, `radio_morgen` (E96), auch ohne Raum. Mit Schule zusätzlich `schule` (vollständiger Auswahlweg mit Schule, E44), `schulferien` (geladene heutige und künftige Ferien mit Name, Beginn, Ende) und `schulferien_stand` (letzter erfolgreicher Abruf); diese drei werden nicht im Verlauf aufgezeichnet |
 | Wach | `binary_sensor` | |
 
 ### 3.7 Raum
@@ -181,7 +180,7 @@ Lampe entfernt wird, weil eine leere Liste als gefüllt zählt.
 
 | Entity | Typ | Inhalt |
 |---|---|---|
-| Standard-Favorit | `select` | „kein Favorit“ oder eine Quelle/ein Favorit des Lautsprechers; nur bei Raum mit Lautsprecher (E33) |
+| Standard-Favorit | `select` (Konfiguration) | „kein Favorit“ oder eine Quelle/ein Favorit des Lautsprechers; nur bei Raum mit Lautsprecher (E33) |
 | Wecken beenden | `button` | nur bei Raum mit Lichtern oder Lautsprecher; schaltet sofort aus, was nach der Dauer ausgeschaltet würde, und beendet laufende Versuche (E53, E60) |
 
 **Ausgabe**
@@ -195,7 +194,7 @@ Lampe entfernt wird, weil eine leere Liste als gefüllt zählt.
 | Tagesbeginn morgen | `sensor` (timestamp) | morgen, an Dawn von morgen geklemmt (E22) |
 | Tagesende morgen | `sensor` (timestamp) | morgen, an Dusk von morgen geklemmt (E22) |
 | Wach | `binary_sensor` | Attribut `wecken_bis`: Aus-Zeitpunkt, solange ein Wecken läuft (E64) |
-| Tag | `binary_sensor` | z. B. für Adaptive Cover Pro |
+| Tag | `binary_sensor` | z. B. für Rollläden |
 
 Die Sensoren für heute zeigen immer den heutigen Tag und frieren nach Erreichen bis Mitternacht
 ein (4.5, E21). Zusammengefasst wird pro Tag (E22): früheste Person gewinnt, frühestes Tagesende
@@ -226,6 +225,11 @@ Geschaltet wird mit dem angekündigten Wecken (4.5). Der Aus-Zeitpunkt für Lich
 - **`unique_id` = `<Untereintrags-ID>_<Schlüssel>`**, z. B. `01J…_naechster_wecker`. Sie ändert
   sich nie, auch nicht beim Umbenennen.
 - Geräte werden über `DeviceInfo` angelegt, Typ „Dienst“.
+- **Kategorie und Symbole (E105):** Die Auswahlen Raum, Radio-Favorit (Person) und
+  Standard-Favorit (Raum) haben die Entity-Kategorie „Konfiguration“ und stehen auf der
+  Geräteseite unter „Konfiguration“; alle anderen Entities haben keine Kategorie und sind
+  standardmäßig aktiv. Die Symbole stehen in `icons.json` (nach `translation_key`), je Zustand
+  bei Status, Tag, Wach, Ausnahme- und Licht/Radio-Schaltern.
 
 ## 4. Regeln
 
@@ -365,9 +369,18 @@ Wie die reine Fachlogik (`logic/`) mit Home Assistant verbunden wird (E29–E34)
 1. Der **Coordinator** (`DataUpdateCoordinator` ohne eigenes Intervall) holt die Eingaben aus HA:
    Konfiguration der (Unter-)Einträge, Bedienwerte und Zustände aus dem Speicher, Feiertage,
    Urlaub, Schulferien, Dawn/Dusk, „jetzt“ (`dt_util.now()`) und die HA-Zeitzone.
-   Feiertage, Urlaub und Schulferien liegen dabei schon vor: Hintergrund-Aufgaben laden sie und
-   stoßen danach einen Lauf an. Ein Lauf enthält **kein `await`** und wartet nie auf Kalender,
+   Feiertage, Urlaub und Schulferien liegen dabei vor, soweit bekannt: Hintergrund-Aufgaben
+   laden sie und stoßen danach einen Lauf an. Ein Lauf enthält **kein `await`** und wartet nie auf Kalender,
    Bibliothek oder Netz (E45).
+   **Feiertage** (E102): Beim Einrichten (Start von HA, Neuladen) gelten zuerst die gespeicherten
+   Feiertage von heute bis in 31 Tagen (E106), sofern Land, Region und HA-Sprache gleich sind.
+   Gleich danach lädt eine Hintergrund-Aufgabe dieses und das nächste Jahr aus der Bibliothek
+   `holidays`; ändert sich dadurch etwas an den nächsten 31 Tagen, speichert sie sofort und stößt
+   einen Lauf an. Auf die Bibliothek wartet das Einrichten nicht, denn sie läuft im
+   Import-Executor von HA, der beim Start lange mit den Importen aller Integrationen belegt ist.
+   Fehlt ein Tag im Speicher (erster Start, Ort geändert, HA länger aus), gilt er bis zum Ende
+   der Hintergrund-Aufgabe nicht als Feiertag. Scheitert die Bibliothek (E37), gelten die
+   gespeicherten Feiertage weiter. `holidays` wird erst bei Bedarf importiert.
 2. Er ruft die reine Funktion `berechne_haus` auf (E31): erst alle Personen, dann alle Räume, mit
    demselben „jetzt“. Ergebnis: alle Personen- und Raum-Ergebnisse, neue Zustände, ggf. zu löschende
    Ausnahmen und die kleinste „nächste Änderung“.
@@ -382,7 +395,8 @@ Wie die reine Fachlogik (`logic/`) mit Home Assistant verbunden wird (E29–E34)
   eingebautes Intervall rundet und taugt nicht als Wecker),
 - bei Änderungen von außen (Bedienelemente, Konfiguration, HA-Zeitzone/Standort),
 - im **Sicherheitslauf** alle 10 Minuten zur Minute :09, :19, … :59 (E29),
-- nach jedem fertigen Hintergrund-Abruf (Urlaub, nachgeladene Feiertage, Schulferien; E41, E45).
+- nach jedem fertigen Hintergrund-Abruf (Urlaub, Schulferien; E41, E45), bei Feiertagen nur,
+  wenn sich an den nächsten 31 Tagen etwas geändert hat (E102).
 
 Gelesen werden die Urlaubskalender beim Start, im Sicherheitslauf, um 00:00, bei geändertem
 Kalender einer Person und bei jeder Zustandsänderung einer Kalender-Entity (E45). Die
@@ -394,7 +408,8 @@ beim Entladen abgemeldet, laufende Abrufe abgebrochen.
 
 Ein `Store` pro HomeWake-Eintrag (`homewake.<entry_id>`, Version 1) mit pro Person Bedienwerten,
 zuletzt gelesenem Urlaub pro Tag (E38) und Zustand, pro Raum Zustand und Aus-Auftrag, pro Schule
-die geladenen Schulferien mit Zeitpunkt des letzten erfolgreichen Abrufs (E41). Zeitpunkte als
+die geladenen Schulferien mit Zeitpunkt des letzten erfolgreichen Abrufs (E41), dazu die
+Feiertage von heute bis in 31 Tagen mit Land, Region und Sprache (E102, E106). Zeitpunkte als
 ISO-Text mit Zeitzonen-Offset. Ein unlesbarer oder fehlender Eintrag wird zum Leerzustand; der
 Sollzustand (E15, E23) heilt das. Spätere Formatänderungen laufen über eine Migration. Wird
 HomeWake gelöscht, wird auch die Datei entfernt (`async_remove_entry`).
@@ -484,6 +499,15 @@ Bekannte Grenzen (bewusst so, kein Fehler):
   Entity-ID nutzen, passt HomeWake nicht an. Der Zustand der Raum-Auswahl ist der Raumname;
   Automationen, die auf den alten Namen prüfen, greifen danach nicht mehr. Steht vor der ID ein
   Bereich oder hat der Nutzer das Gerät in HA selbst benannt, bleibt die ID beim alten Namen.
+- **Start von HA:** In welcher Reihenfolge Integrationen starten, bestimmt HA. Andere
+  Integrationen und Automationen können die Entities von HomeWake kurz nach einem Neustart noch
+  nicht sehen (nicht verfügbar) und sollten damit umgehen können. HomeWake hält das Einrichten
+  dafür so kurz wie möglich (E102). Feiertage, die nicht im Speicher stehen, gelten erst nach der
+  Hintergrund-Aufgabe (5.1), meist Sekunden nach dem Start.
+- **Weckzeit am Einrichtungstag:** Wird ein Raum nach seiner Weckzeit angelegt oder bekommt er
+  dann Personen, zeigt er für diesen Tag den Stand beim Anlegen, weil die Weckzeit
+  von heute nach Erreichen einfriert (4.5, E47). Geweckt wird an diesem Tag nicht mehr; ab dem
+  nächsten Tag stimmt alles (E103).
 - **Speichern nach dem Wecken:** Fällt HA genau zwischen Wecken und Speichern aus, kann nach dem
   Neustart innerhalb der 15 Minuten (E28) noch einmal geschaltet werden (Folgen gering).
 - **Status nach der Ausnahme:** Nach dem Wecken durch die Ausnahme zeigt `status_heute` wieder den
@@ -511,5 +535,4 @@ Offen:
 - Ein Feld „geweckt durch Ausnahme“ im Personen-Zustand, falls `status_heute` das zeigen soll.
 - Bedienung der Karte mit einem echten Screenreader prüfen (bisher nur in den Karten-Tests).
 - **Quality Scale Gold** (`quality_scale.yaml`): Doku-Regeln (Datenaktualisierung, Beispiele,
-  Grenzen, Funktionen, Fehlersuche, Anwendungsfälle), `entity-category`,
-  `entity-disabled-by-default` (z. B. Morgen-Sensoren der Räume), `icon-translations`.
+  Grenzen, Funktionen, Fehlersuche, Anwendungsfälle).

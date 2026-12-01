@@ -7,6 +7,7 @@ nächsten Lauf.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import date, datetime, time
 from typing import Any
 
@@ -281,3 +282,43 @@ def schulferien_aus_json(daten: Any) -> SchulDaten:
         )
     except TypeError, ValueError:
         return SchulDaten()
+
+
+type FeiertagOrt = tuple[str, str | None, str]  # Land, Region, Sprache
+
+
+def feiertage_zu_json(
+    ort: FeiertagOrt | None, tage: Mapping[date, str]
+) -> dict[str, Any] | None:
+    """Feiertage eines Orts als JSON (E102); None ohne Land.
+
+    ``{"ort": ["DE", "HE", "de"], "tage": {"2026-05-01": "Erster Mai"}}``
+    Welche Tage hineinkommen (heute bis in 31 Tage, E106), entscheidet der
+    Aufrufer.
+    """
+    if ort is None:
+        return None
+    return {
+        "ort": list(ort),
+        "tage": {tag.isoformat(): name for tag, name in sorted(tage.items())},
+    }
+
+
+def feiertage_aus_json(daten: Any, ort: FeiertagOrt | None) -> dict[date, str]:
+    """Gespeicherte Feiertage, wenn sie zum Ort passen; sonst keine (E102).
+
+    Ein anderer Ort (Land, Region oder Sprache geändert) und unlesbare Daten
+    ergeben keine Feiertage; die Hintergrund-Aufgabe lädt sie dann neu.
+    """
+    if ort is None or not isinstance(daten, dict) or daten.get("ort") != list(ort):
+        return {}
+    roh = daten.get("tage")
+    if not isinstance(roh, dict):
+        return {}
+    try:
+        tage = {date.fromisoformat(tag): name for tag, name in roh.items()}
+    except TypeError, ValueError:
+        return {}
+    if not all(isinstance(name, str) for name in tage.values()):
+        return {}
+    return tage

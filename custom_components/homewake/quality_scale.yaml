@@ -83,14 +83,22 @@ rules:
     comment: >-
       Personen und Räume sind Untereinträge; neue werden ohne Neuladen Geräte, ebenso
       Taste und Standard-Favorit beim ersten Licht bzw. Lautsprecher (E97).
-  entity-category: todo
+  entity-category:
+    status: done
+    comment: Raum, Radio-Favorit und Standard-Favorit sind Konfiguration (E105).
   entity-device-class: done
-  entity-disabled-by-default: todo
+  entity-disabled-by-default:
+    status: exempt
+    comment: >-
+      Keine Entity, die standardmäßig aus sein sollte: Karte, Automationen und
+      Rollläden nutzen alle Sensoren, die Bedienung gehört zum Alltag (E105).
   entity-translations: done
   exception-translations:
     status: done
     comment: Alle Meldungen an den Nutzer übersetzt; interne Fehler beim Kalenderlesen erreichen ihn nicht.
-  icon-translations: todo
+  icon-translations:
+    status: done
+    comment: icons.json, Symbole je Zustand bei Status, Tag, Wach und Schaltern (E105).
   reconfiguration-flow: done
   repair-issues: done
   stale-devices:

@@ -24,6 +24,22 @@ Regeln für die Pflege (E87):
 
 ## [Unveröffentlicht]
 
+## [0.4.0] – 2026-12-01
+
+### Geändert
+
+- HomeWake startet nach einem Neustart von Home Assistant deutlich schneller: Die Feiertage der
+  nächsten 31 Tage merkt es sich und rechnet sofort damit, statt beim Start auf die
+  Feiertags-Bibliothek zu warten. Tag-Sensoren und Weckzeiten stehen so früher für andere
+  Integrationen bereit (E102).
+- Der Status-Sensor einer Person heißt jetzt „Status nächster Wecker“, weil er den Status des
+  nächsten Weckers zeigt. Bestehende Installationen behalten ihre Entity-ID (E104).
+- Raum, Radio-Favorit und Standard-Favorit stehen auf der Geräteseite unter „Konfiguration“.
+  Aktionen, die diese Auswahlen über Gerät oder Bereich ansprechen, erreichen sie dadurch nicht
+  mehr und müssen die Entity direkt nennen (E105).
+- Alle Entities haben eigene Symbole, die bei Status, Tag, Wach und den Schaltern mit dem
+  Zustand wechseln (E105).
+
 ## [0.3.0] – 2026-11-29
 
 ### Neu

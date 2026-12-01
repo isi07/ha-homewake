@@ -76,7 +76,7 @@ class RaumWachSensor(HomeWakeRaumEntity, BinarySensorEntity):
 
 
 class RaumTagSensor(HomeWakeRaumEntity, BinarySensorEntity):
-    """Ob im Raum „Tag“ ist (für Rollläden, z. B. Adaptive Cover Pro)."""
+    """Ob im Raum „Tag“ ist (z. B. für Rollläden)."""
 
     @property
     def is_on(self) -> bool | None:

@@ -7,7 +7,7 @@ from typing import Any
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigSubentry
-from homeassistant.const import Platform
+from homeassistant.const import EntityCategory, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -54,6 +54,9 @@ class RaumAuswahl(HomeWakePersonEntity, SelectEntity):
 
     Gespeichert wird die ID des Raums, angezeigt sein Name.
     """
+
+    # Einstellung: auf der Geräteseite unter „Konfiguration“ (E105)
+    _attr_entity_category = EntityCategory.CONFIG
 
     def _raeume(self) -> dict[str, str]:
         """Zuordenbare Räume aus dem letzten Lauf: Name → ID."""
@@ -112,6 +115,9 @@ class FavoritAuswahl(HomeWakePersonEntity, SelectEntity):
     aus allen Raum-Lautsprechern (E95).
     """
 
+    # Einstellung: auf der Geräteseite unter „Konfiguration“ (E105)
+    _attr_entity_category = EntityCategory.CONFIG
+
     def _gewaehlt(self) -> str | None:
         """Gespeicherter Favorit (aktueller Bedienwert)."""
         return self.coordinator.bedienung(self._sid).favorit
@@ -139,6 +145,9 @@ class FavoritAuswahl(HomeWakePersonEntity, SelectEntity):
 
 class StandardFavoritAuswahl(HomeWakeRaumEntity, SelectEntity):
     """Standard-Favorit eines Raums (Bedienung, E33), nur mit Lautsprecher."""
+
+    # Einstellung: auf der Geräteseite unter „Konfiguration“ (E105)
+    _attr_entity_category = EntityCategory.CONFIG
 
     @property
     def options(self) -> list[str]:

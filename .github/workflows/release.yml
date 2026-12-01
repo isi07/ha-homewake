@@ -1,5 +1,6 @@
 # Legt bei einem Versions-Tag (z. B. v0.2.0) einen GitHub-Release mit homewake.zip an.
 # - prüft, dass Tag, manifest.json und pyproject.toml dieselbe Version tragen
+# - Text des Releases: Abschnitt der Version aus CHANGELOG.md
 # - homewake.zip enthält den Inhalt von custom_components/homewake (ohne Ordner darüber);
 #   HACS bzw. der Marketplace entpackt es nach config/custom_components/homewake (hacs.json)
 name: Release
@@ -46,11 +47,27 @@ jobs:
           zip -r -X "$GITHUB_WORKSPACE/homewake.zip" . -x "*__pycache__*"
           unzip -l "$GITHUB_WORKSPACE/homewake.zip"
 
+      - name: Changelog der Version ausschneiden
+        # Abschnitt „## [X.Y.Z] – …“ bis zur nächsten Überschrift „## [“ ohne
+        # die Überschrift selbst; fehlt er, bricht der Release ab.
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          awk -v kopf="## [$tag]" '
+            index($0, "## [") == 1 { drin = (index($0, kopf) == 1); next }
+            drin
+          ' CHANGELOG.md | sed -e '/./,$!d' > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::Kein Abschnitt „## [$tag]“ in CHANGELOG.md"; exit 1
+          fi
+          cat notes.md
+
       - name: Release anlegen
         env:
           GH_TOKEN: ${{ github.token }}
+        # Text aus dem Changelog, darunter GitHubs Link zum Vergleich
         run: >-
           gh release create "$GITHUB_REF_NAME" homewake.zip
           --verify-tag
           --title "HomeWake $GITHUB_REF_NAME"
+          --notes-file notes.md
           --generate-notes

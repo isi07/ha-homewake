@@ -634,7 +634,7 @@
         "name": "Nächstes Tagesende"
       },
       "status": {
-        "name": "Status",
+        "name": "Status nächster Wecker",
         "state": {
           "ausnahme": "Ausnahme",
           "urlaub": "Urlaub",

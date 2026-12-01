@@ -1,0 +1,130 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "tag": {
+        "default": "mdi:weather-night",
+        "state": {
+          "on": "mdi:weather-sunny",
+          "off": "mdi:weather-night"
+        }
+      },
+      "wach": {
+        "default": "mdi:bed",
+        "state": {
+          "on": "mdi:account-check",
+          "off": "mdi:bed"
+        }
+      }
+    },
+    "button": {
+      "wecken_beenden": {
+        "default": "mdi:alarm-off"
+      }
+    },
+    "select": {
+      "raum": {
+        "default": "mdi:door"
+      },
+      "favorit": {
+        "default": "mdi:radio"
+      },
+      "standard_favorit": {
+        "default": "mdi:radio"
+      }
+    },
+    "sensor": {
+      "naechster_wecker": {
+        "default": "mdi:alarm"
+      },
+      "naechstes_tagesende": {
+        "default": "mdi:weather-sunset-down"
+      },
+      "status": {
+        "default": "mdi:calendar-question",
+        "state": {
+          "ausnahme": "mdi:alarm-note",
+          "urlaub": "mdi:beach",
+          "schulferien": "mdi:school-outline",
+          "feiertag": "mdi:party-popper",
+          "wochenende": "mdi:calendar-weekend",
+          "werktag": "mdi:briefcase-outline",
+          "inaktiv": "mdi:alarm-off"
+        }
+      },
+      "weckzeit": {
+        "default": "mdi:alarm"
+      },
+      "weckzeit_morgen": {
+        "default": "mdi:alarm"
+      },
+      "tagesbeginn": {
+        "default": "mdi:weather-sunset-up"
+      },
+      "tagesbeginn_morgen": {
+        "default": "mdi:weather-sunset-up"
+      },
+      "tagesende": {
+        "default": "mdi:weather-sunset-down"
+      },
+      "tagesende_morgen": {
+        "default": "mdi:weather-sunset-down"
+      }
+    },
+    "switch": {
+      "ausnahme": {
+        "default": "mdi:alarm-note-off",
+        "state": {
+          "on": "mdi:alarm-note",
+          "off": "mdi:alarm-note-off"
+        }
+      },
+      "licht_zeitplan": {
+        "default": "mdi:lightbulb-off",
+        "state": {
+          "on": "mdi:lightbulb",
+          "off": "mdi:lightbulb-off"
+        }
+      },
+      "radio_zeitplan": {
+        "default": "mdi:radio-off",
+        "state": {
+          "on": "mdi:radio",
+          "off": "mdi:radio-off"
+        }
+      },
+      "licht_standard": {
+        "default": "mdi:lightbulb-off",
+        "state": {
+          "on": "mdi:lightbulb",
+          "off": "mdi:lightbulb-off"
+        }
+      },
+      "radio_standard": {
+        "default": "mdi:radio-off",
+        "state": {
+          "on": "mdi:radio",
+          "off": "mdi:radio-off"
+        }
+      },
+      "licht_ausnahme": {
+        "default": "mdi:lightbulb-off",
+        "state": {
+          "on": "mdi:lightbulb",
+          "off": "mdi:lightbulb-off"
+        }
+      },
+      "radio_ausnahme": {
+        "default": "mdi:radio-off",
+        "state": {
+          "on": "mdi:radio",
+          "off": "mdi:radio-off"
+        }
+      }
+    },
+    "time": {
+      "ausnahme_zeit": {
+        "default": "mdi:alarm-note"
+      }
+    }
+  }
+}

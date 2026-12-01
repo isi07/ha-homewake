@@ -634,7 +634,7 @@
         "name": "Next end of day"
       },
       "status": {
-        "name": "Status",
+        "name": "Next alarm status",
         "state": {
           "ausnahme": "Exception",
           "urlaub": "Vacation",

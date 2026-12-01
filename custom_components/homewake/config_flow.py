@@ -101,7 +101,7 @@ class HomeWakeConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def _land_schema(self, vorschlag: str | None) -> probatio.Schema:
         """Formular: Land (für Feiertage), vorbelegt."""
-        laender = await self.hass.async_add_executor_job(feiertage.laender)
+        laender = await self.hass.async_add_import_executor_job(feiertage.laender)
         schema = probatio.Schema(
             {
                 probatio.Required(CONF_LAND): CountrySelector(

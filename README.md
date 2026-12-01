@@ -7,10 +7,10 @@ Wecker fürs Zuhause in Home Assistant: HomeWake berechnet Weckzeiten für Perso
 und Räume (aus Zeitplänen, Kalendern, Ferien und Sonnenzeiten), schaltet zum Weckzeitpunkt
 Licht und Radio und liefert einen Tag/Nacht-Status, z. B. für Rollläden.
 
-> **Status:** frühe Version (0.2.0). HomeWake berechnet Weckzeiten, Tagesbeginn und
+> **Status:** in Entwicklung (Versionen vor 1.0). HomeWake berechnet Weckzeiten, Tagesbeginn und
 > Tagesende für Personen und Räume, schaltet zur Weckzeit Licht und Radio und bringt eine
 > eigene Dashboard-Karte mit. Rollläden steuert HomeWake nicht selbst; dafür lassen sich die
-> Sensoren (z. B. *Tag*) in eigenen Automationen oder in Adaptive Cover Pro nutzen.
+> Sensoren (z. B. *Tag*) in eigenen Automationen oder einer Rollladen-Steuerung nutzen.
 
 ## Was HomeWake macht
 
@@ -27,12 +27,12 @@ Licht und Radio und liefert einen Tag/Nacht-Status, z. B. für Rollläden.
   Fällt eine Quelle aus, weckt HomeWake mit dem zuletzt bekannten Stand weiter und meldet
   das unter *Einstellungen → Reparaturen*.
 
-**Entities pro Person:** Nächster Wecker, Nächstes Tagesende, Status (Werktag, Wochenende,
-Feiertag, Schulferien, Urlaub, Ausnahme, Inaktiv), Wach, Raum-Auswahl, Ausnahme (Schalter
-und Uhrzeit), Licht/Radio-Schalter pro Profil, Radio-Favorit.
+**Entities pro Person:** Nächster Wecker, Nächstes Tagesende, Status nächster Wecker
+(Werktag, Wochenende, Feiertag, Schulferien, Urlaub, Ausnahme, Inaktiv), Wach, Raum-Auswahl,
+Ausnahme (Schalter und Uhrzeit), Licht/Radio-Schalter pro Profil, Radio-Favorit.
 
 **Entities pro Raum:** Weckzeit, Tagesbeginn und Tagesende für heute und morgen, Wach, Tag
-(z. B. für Adaptive Cover Pro), Standard-Favorit (mit Lautsprecher).
+(z. B. für Rollläden), Standard-Favorit (mit Lautsprecher).
 
 Eine Person ohne Raum ist **inaktiv**: Ihre Zeiten werden angezeigt, aber kein Raum weckt sie.
 
