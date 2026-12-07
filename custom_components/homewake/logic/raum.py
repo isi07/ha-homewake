@@ -1,4 +1,4 @@
-"""Raum-Logik (ARCHITEKTUR.md 3.2, 3.7, 4.5, 4.6, E21 bis E27).
+"""Raum-Logik (ARCHITEKTUR.md 3.2, 3.7, 4.5, 4.6, E21 bis E27, E107).
 
 Ein Raum fasst die ihm zugeordneten aktiven Personen **pro Tag** zusammen
 (früheste Person gewinnt, frühestes Tagesende gilt) oder nutzt seinen eigenen
@@ -8,7 +8,7 @@ Standardplan. Daraus entstehen Weckzeit, geklemmter Tagesbeginn und Tagesende,
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, tzinfo
 from enum import StrEnum
 
@@ -24,6 +24,19 @@ class RaumQuelle(StrEnum):
 
     PERSONEN = "personen"
     STANDARDPLAN = "standardplan"
+    # per Taste „Tag beginnen“ geweckt (E107)
+    MANUELL = "manuell"
+
+
+class Ablehnung(StrEnum):
+    """Warum eine Taste „Tag beginnen“/„Tag beenden“ nichts tut (E107).
+
+    Die Werte sind die Übersetzungsschlüssel der Fehlermeldungen.
+    """
+
+    SCHON_TAG = "tag_beginnen_schon_tag"
+    TAG_VORBEI = "tag_beginnen_tag_vorbei"
+    KEIN_TAG = "tag_beenden_kein_tag"
 
 
 @dataclass(frozen=True, slots=True)
@@ -386,3 +399,60 @@ def berechne_raum(
         licht_morgen=t_morgen.licht,
         radio_morgen=t_morgen.radio,
     )
+
+
+def _pruefe_jetzt(jetzt: datetime) -> None:
+    """Lehnt ein „jetzt“ ohne Zeitzone ab."""
+    if jetzt.tzinfo is None or jetzt.utcoffset() is None:
+        msg = "jetzt muss zeitzonenbehaftet sein"
+        raise ValueError(msg)
+
+
+def _ohne_verarbeitetes_wecken(ergebnis: RaumErgebnis) -> RaumZustand:
+    """Zustand des Laufs, ein gerade fälliges Wecken aber noch unverarbeitet.
+
+    Meldet der Lauf ``jetzt_geweckt``, hat HomeWake dieses Ergebnis nicht
+    übernommen und noch nicht geschaltet. Der neue Zustand muss das Wecken
+    also wieder als fällige Ankündigung enthalten, damit der nächste Lauf es
+    meldet und schaltet (sonst ginge das Wecken verloren).
+    """
+    zustand = ergebnis.zustand
+    if ergebnis.jetzt_geweckt:
+        return replace(zustand, geweckt=None, angekuendigt=zustand.geweckt)
+    return zustand
+
+
+def tag_beginnen(ergebnis: RaumErgebnis, *, jetzt: datetime) -> RaumZustand | Ablehnung:
+    """Taste „Tag beginnen“ (E107): zieht den Tagesbeginn auf jetzt vor.
+
+    ``ergebnis`` ist ein Lauf mit demselben „jetzt“, der noch nicht
+    übernommen wurde. Noch nicht geweckt → Weckzeit = Tagesbeginn = jetzt
+    mit den angekündigten Licht/Radio/Favorit, Quelle manuell, ohne
+    Weckende; der nächste Lauf weckt und schaltet. Schon geweckt → nur
+    Tagesbeginn = jetzt. Ist schon Tag oder das Tagesende erreicht, wird
+    abgelehnt. Nicht an Dawn geklemmt; die Werte frieren bis Mitternacht ein.
+    """
+    _pruefe_jetzt(jetzt)
+    if ergebnis.zustand.tagesende is not None:
+        return Ablehnung.TAG_VORBEI
+    if ergebnis.tag:
+        return Ablehnung.SCHON_TAG
+    zustand = _ohne_verarbeitetes_wecken(ergebnis)
+    if ergebnis.geweckt_um is None and zustand.angekuendigt is not None:
+        manuell = replace(
+            zustand.angekuendigt, zeit=jetzt, quelle=RaumQuelle.MANUELL, weckende=()
+        )
+        return replace(zustand, tagesbeginn=jetzt, angekuendigt=manuell)
+    return replace(zustand, tagesbeginn=jetzt)
+
+
+def tag_beenden(ergebnis: RaumErgebnis, *, jetzt: datetime) -> RaumZustand | Ablehnung:
+    """Taste „Tag beenden“ (E107): Tagesende = jetzt, nur während Tag.
+
+    ``ergebnis`` wie bei :func:`tag_beginnen`. Ein laufendes Wecken (Licht,
+    Radio) bleibt unberührt.
+    """
+    _pruefe_jetzt(jetzt)
+    if not ergebnis.tag:
+        return Ablehnung.KEIN_TAG
+    return replace(_ohne_verarbeitetes_wecken(ergebnis), tagesende=jetzt)

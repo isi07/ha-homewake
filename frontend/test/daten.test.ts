@@ -232,6 +232,58 @@ describe("raumAnsicht", () => {
   });
 });
 
+describe("Tasten Tag beginnen/beenden (E107)", () => {
+  const ansicht = (h = fakeHass(), id = "r1") => {
+    const o = findeObjekte(h);
+    return raumAnsicht(h, o.find((x) => x.id === id) as never, o, JETZT);
+  };
+
+  it("bei Tag nur „Tag beenden“ bedienbar", () => {
+    expect(ansicht().tasten).toEqual({
+      beginnen: { entity: "button.r1_tag_beginnen", bedienbar: false },
+      beenden: { entity: "button.r1_tag_beenden", bedienbar: true },
+    });
+  });
+
+  it("nachts vor dem Tagesende nur „Tag beginnen“ bedienbar", () => {
+    expect(ansicht(fakeHass(), "r2").tasten).toEqual({
+      beginnen: { entity: "button.r2_tag_beginnen", bedienbar: true },
+      beenden: { entity: "button.r2_tag_beenden", bedienbar: false },
+    });
+  });
+
+  it("nach dem Tagesende beide gesperrt", () => {
+    const h = fakeHass((s) => {
+      const eid = "sensor.r2_tagesende";
+      s[eid] = { entity_id: eid, state: JETZT.toISOString(), attributes: {} };
+    });
+    const t = ansicht(h, "r2").tasten;
+    expect([t.beginnen.bedienbar, t.beenden.bedienbar]).toEqual([false, false]);
+  });
+
+  it("Tag unbekannt oder Taste nicht verfügbar: gesperrt", () => {
+    const h = fakeHass((s) => {
+      const tag = "binary_sensor.r2_tag";
+      s[tag] = { entity_id: tag, state: "unavailable", attributes: {} };
+    });
+    expect(ansicht(h, "r2").tasten.beginnen.bedienbar).toBe(false);
+    const g = fakeHass((s) => {
+      const eid = "button.r2_tag_beginnen";
+      s[eid] = { entity_id: eid, state: "unavailable", attributes: {} };
+    });
+    expect(ansicht(g, "r2").tasten.beginnen.bedienbar).toBe(false);
+  });
+
+  it("ohne Tasten (ältere HomeWake-Version) keine Entity", () => {
+    const h = fakeHass();
+    delete h.entities["button.r2_tag_beginnen"];
+    expect(ansicht(h, "r2").tasten.beginnen).toEqual({
+      entity: null,
+      bedienbar: false,
+    });
+  });
+});
+
 describe("laufendeWecker", () => {
   it("nennt Räume mit wecken_bis", () => {
     const hass = fakeHass();

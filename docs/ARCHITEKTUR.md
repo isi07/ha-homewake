@@ -45,6 +45,7 @@ Alle Schichten rechnen in **einem Lauf** mit demselben „jetzt“ (5.1). Die re
 | **Wach, Tag** | Binärsensoren: Person/Raum ist zwischen Wecken und Tagesende; Raum ist zwischen geklemmtem Tagesbeginn und Tagesende |
 | **Lauf** | eine Berechnung aller Personen und Räume mit demselben „jetzt“ (5.1) |
 | **Sicherheitslauf** | Lauf alle 10 Minuten, unabhängig vom Timer (5.2) |
+| **Tag beginnen, Tag beenden** | Tasten pro Raum, die einen noch ausstehenden Wechsel zu Tag bzw. Nacht einmal pro Tag auf „jetzt“ vorziehen (4.5, E107) |
 | **Aus-Auftrag** | gespeicherter Zeitpunkt, zu dem Licht und Radio eines Raums wieder ausgeschaltet werden (4.7) |
 | **Hinweis** | Meldung unter *Einstellungen → Reparaturen* (5.5) |
 
@@ -182,12 +183,14 @@ Lampe entfernt wird, weil eine leere Liste als gefüllt zählt.
 |---|---|---|
 | Standard-Favorit | `select` (Konfiguration) | „kein Favorit“ oder eine Quelle/ein Favorit des Lautsprechers; nur bei Raum mit Lautsprecher (E33) |
 | Wecken beenden | `button` | nur bei Raum mit Lichtern oder Lautsprecher; schaltet sofort aus, was nach der Dauer ausgeschaltet würde, und beendet laufende Versuche (E53, E60) |
+| Tag beginnen | `button` | bei jedem Raum; zieht den Tagesbeginn auf jetzt vor, vor dem Wecken samt Wecken (4.5, E107) |
+| Tag beenden | `button` | bei jedem Raum; zieht das Tagesende auf jetzt vor, nur während Tag (4.5, E107) |
 
 **Ausgabe**
 
 | Entity | Typ | Inhalt |
 |---|---|---|
-| Weckzeit | `sensor` (timestamp) | heute, roh, Basis für die Dawn-Klemmung. Attribute: Personen (live), Weckende, Licht, Radio (Wunsch der Weckenden), `licht_geplant`, `radio_geplant` (Wunsch und Lampe bzw. Lautsprecher im Raum, E96), Favorit, Quelle (Personen/Standardplan); alle außer Personen und den geplanten Werten frieren mit der Weckzeit ein (E47) |
+| Weckzeit | `sensor` (timestamp) | heute, roh, Basis für die Dawn-Klemmung. Attribute: Personen (live), Weckende, Licht, Radio (Wunsch der Weckenden), `licht_geplant`, `radio_geplant` (Wunsch und Lampe bzw. Lautsprecher im Raum, E96), Favorit, Quelle (Personen/Standardplan/Manuell, E107); alle außer Personen und den geplanten Werten frieren mit der Weckzeit ein (E47) |
 | Tagesbeginn | `sensor` (timestamp) | heute, an Dawn geklemmt |
 | Tagesende | `sensor` (timestamp) | heute, an Dusk geklemmt |
 | Weckzeit morgen | `sensor` (timestamp) | morgen, roh (E22). Attribute: Licht, Radio (Wunsch der Weckenden von morgen), `licht_geplant`, `radio_geplant` (E96) |
@@ -310,6 +313,26 @@ HomeWake rechnet um Mitternacht neu. Geweckt wird mit den *angekündigten* Werte
 Personen, E14). „Wach“ gilt von der Weckzeit bis vor das geklemmte Tagesende, „Tag“ vom
 geklemmten Tagesbeginn bis vor das geklemmte Tagesende (E26).
 
+**Von Hand vorziehen (E107):** Die Tasten „Tag beginnen“ und „Tag beenden“ setzen diese
+eingefrorenen Werte auf „jetzt“, jeweils nur, wenn der Wechsel heute noch aussteht. Geprüft wird
+mit einer Rechnung zum selben „jetzt“; danach folgt ein normaler Lauf, und HomeWake speichert
+sofort.
+
+| Taste | Lage im Raum | Wirkung |
+|---|---|---|
+| Tag beginnen | noch nicht geweckt | Weckzeit = Tagesbeginn = jetzt; der folgende Lauf weckt mit den angekündigten Licht/Radio/Favorit (4.7), Quelle „Manuell“, Weckende leer. Das planmäßige Wecken des Raums entfällt für heute |
+| | geweckt, noch nicht Tag | nur Tagesbeginn = jetzt, kein zweites Wecken |
+| | ein planmäßiges Wecken ist genau jetzt fällig | es bleibt beim planmäßigen Wecken, nur Tagesbeginn = jetzt |
+| | schon Tag, oder Tagesende erreicht | Ablehnung |
+| Tag beenden | Tag | Tagesende = jetzt: Tag und Wach aus; ein laufendes Wecken (Licht, Radio) läuft weiter |
+| | Tag, und ein planmäßiges Wecken ist genau jetzt fällig | Tagesende = jetzt; das Wecken wird trotzdem noch geschaltet (nie ein Wecken verlieren, 6) |
+| | nicht Tag | Ablehnung |
+
+Abgelehnt wird mit einer übersetzten Meldung (`ServiceValidationError`). Weil nur vorgezogen
+wird, gibt es pro Tag höchstens einen Tag; nach „Tag beenden“ beginnt der nächste erst nach
+Mitternacht. „Tag beginnen“ kurz nach Mitternacht ist erlaubt. Die Personen bleiben unberührt
+(kein Wecken, eine Ausnahme bleibt).
+
 ### 4.6 Dawn/Dusk-Klemmung
 
 Tagesbeginn (morgens, Dawn) und Tagesende (abends, Dusk) werden an den gewählten Sonnenstand
@@ -317,7 +340,8 @@ geklemmt (3.5, Standard −6°), mit **pro Raum einstellbarem** Fenster in Minut
 wird in echten Zeitpunkten, damit die Zeitumstellung stimmt; Dawn/Dusk immer für ein bestimmtes
 Datum (heute bzw. morgen). HomeWake berechnet Dawn/Dusk selbst aus dem HA-Standort (Bibliothek
 astral, E30). Gradzahlen sind die scheinbare Höhe der Sonnenmitte. Fehlt Dawn oder Dusk (z. B.
-Polarnacht), wird nicht geklemmt (E25).
+Polarnacht), wird nicht geklemmt (E25). Von Hand vorgezogene Zeiten (4.5, E107) werden nie
+geklemmt.
 
 **Morgen** (Fenster nach der Weckzeit):
 ```
@@ -359,6 +383,8 @@ und Sonnenhöhe, E51), geschaltet wird in `schalten.py`, jedes Gerät für sich 
 - **Ausschalten** nach der Licht/Radio-Dauer: nur, was noch so ist, wie HomeWake es gesetzt hat
   (E50, E54); der Aus-Auftrag steht im Speicher beim Raum und übersteht einen Neustart (E12).
 - **Wecken beenden** (Taste pro Raum) schaltet sofort nach denselben Regeln aus (E60).
+- **Tag beginnen** vor dem Wecken (4.5, E107) weckt mit Weckzeit = Zeitpunkt des Drückens;
+  Licht-Schwelle, Versuche und Dauer gelten ab da wie bei jedem Wecken.
 
 ## 5. HA-Schicht
 
@@ -393,13 +419,19 @@ Wie die reine Fachlogik (`logic/`) mit Home Assistant verbunden wird (E29–E34)
 - beim Start (auch nach einem Neuladen),
 - zur **„nächsten Änderung“** über einen genauen Timer (`async_track_point_in_utc_time`; HAs
   eingebautes Intervall rundet und taugt nicht als Wecker),
-- bei Änderungen von außen (Bedienelemente, Konfiguration, HA-Zeitzone/Standort),
+- bei Änderungen von außen (Bedienelemente, Konfiguration, HA-Zeitzone/Standort), auch nach
+  einem Druck auf „Tag beginnen“ oder „Tag beenden“ (E107),
 - im **Sicherheitslauf** alle 10 Minuten zur Minute :09, :19, … :59 (E29),
 - nach jedem fertigen Hintergrund-Abruf (Urlaub, Schulferien; E41, E45), bei Feiertagen nur,
   wenn sich an den nächsten 31 Tagen etwas geändert hat (E102).
 
 Gelesen werden die Urlaubskalender beim Start, im Sicherheitslauf, um 00:00, bei geändertem
-Kalender einer Person und bei jeder Zustandsänderung einer Kalender-Entity (E45). Die
+Kalender einer Person und bei jeder Zustandsänderung einer Kalender-Entity (E45), außerdem
+einmal, sobald HA fertig gestartet ist. Ein nicht lesbarer Kalender steht als Warnung im Log,
+einmal pro Ausfall. Solange HA noch startet, ist das nur eine Debug-Meldung, weil viele
+Kalender dann noch fehlen; fehlt er nach dem Start noch, kommt die Warnung (E109). Dasselbe
+gilt beim Herunterfahren: Nur im laufenden Betrieb wird gewarnt. „Wieder
+lesbar“ wird nur nach einer Warnung gemeldet. Die
 Beobachtung der Lautsprecher (Favoritenlisten, E33) passt jeder Lauf an die Lautsprecher der Räume
 an. Timer, Sicherheitslauf, Mitternachts-Anlass, Kalender- und Lautsprecher-Beobachtung werden
 beim Entladen abgemeldet, laufende Abrufe abgebrochen.
@@ -411,7 +443,9 @@ zuletzt gelesenem Urlaub pro Tag (E38) und Zustand, pro Raum Zustand und Aus-Auf
 die geladenen Schulferien mit Zeitpunkt des letzten erfolgreichen Abrufs (E41), dazu die
 Feiertage von heute bis in 31 Tagen mit Land, Region und Sprache (E102, E106). Zeitpunkte als
 ISO-Text mit Zeitzonen-Offset. Ein unlesbarer oder fehlender Eintrag wird zum Leerzustand; der
-Sollzustand (E15, E23) heilt das. Spätere Formatänderungen laufen über eine Migration. Wird
+Sollzustand (E15, E23) heilt das. Spätere Formatänderungen laufen über eine Migration. Nach
+„Tag beginnen“ und „Tag beenden“ wird sofort gespeichert (E107); die Quelle „manuell“ ist nur ein
+neuer Wert, eine Migration braucht es dafür nicht. Wird
 HomeWake gelöscht, wird auch die Datei entfernt (`async_remove_entry`).
 
 ### 5.4 Untereinträge, Geräte und Aufräumen
@@ -430,7 +464,8 @@ HomeWake gelöscht, wird auch die Datei entfernt (`async_remove_entry`).
   Strukturänderung, während HomeWake noch einrichtet, wird nach dem Einrichten einmal neu
   geladen, damit sie nicht verloren geht.
 - **Abgleich pro Plattform** (`entities_abgleichen` in `entity.py`): legt fehlende Entities mit
-  `config_subentry_id` an (neue Person, neuer Raum, Taste „Wecken beenden“ beim ersten Licht oder
+  `config_subentry_id` an (neue Person, neuer Raum samt Tasten „Tag beginnen“ und „Tag beenden“,
+  Taste „Wecken beenden“ beim ersten Licht oder
   Lautsprecher, Auswahl „Standard-Favorit“ beim ersten Lautsprecher) und entfernt
   Registry-Einträge der Plattform, die ein Untereintrag nicht mehr haben soll, auch solche von vor
   einem Neustart.
@@ -450,7 +485,7 @@ HomeWake gelöscht, wird auch die Datei entfernt (`async_remove_entry`).
 | Raum einer Person wird gelöscht oder auf „nicht zuordenbar“ gestellt (E11) | Person fällt auf „kein Raum“ zurück (inaktiv, Ausnahme gelöscht). Hinweis pro Person; verschwindet, sobald sie wieder einen Raum hat, in der Raum-Auswahl bewusst „kein Raum“ gewählt wird oder die Person gelöscht wird (bleibt über Neustarts, ein „Ignorieren“ ebenso). |
 | Schulferien-Daten einer Schule zu alt (E42): 3 Tage kein erfolgreicher Abruf, oder keine Daten und Abruf scheitert seit 30 Minuten | Hinweis pro Schule; bis dahin und danach gelten die zuletzt geladenen Daten (ohne Daten keine Schulferien). Verschwindet nach dem nächsten erfolgreichen Abruf oder wenn keine Person die Schule mehr hat |
 | Zeitplan einer Person oder eines Raums nicht lesbar (beschädigte Daten, E46) | Hinweis pro Untereintrag; die Person bzw. der Raum ist nicht verfügbar, Personen eines solchen Raums behalten ihn. Eine Person mit kaputtem Zeitplan wird gar nicht gerechnet, ihr Raum wird also auch erst nach der Reparatur geprüft. Verschwindet, sobald der Zeitplan wieder gilt oder der Untereintrag gelöscht wird; über Neustarts bleibt derselbe Hinweis (ein „Ignorieren“ hält). |
-| Urlaubskalender einer Person länger als 30 Minuten nicht lesbar (E39) | Hinweis pro Person mit Kalendername; bis dahin und danach gilt der zuletzt gelesene Urlaub (höchstens heute und morgen, E38). Verschwindet, sobald der Kalender wieder lesbar ist, aus der Person entfernt oder die Person gelöscht wird. |
+| Urlaubskalender einer Person länger als 30 Minuten nicht lesbar (E39); die Frist läuft ab dem ersten Ausfall, auch wenn der beim Start von HA lag (E109) | Hinweis pro Person mit Kalendername; bis dahin und danach gilt der zuletzt gelesene Urlaub (höchstens heute und morgen, E38). Verschwindet, sobald der Kalender wieder lesbar ist, aus der Person entfernt oder die Person gelöscht wird. |
 | Gerät eines Raums (Licht, Lautsprecher) fehlt in HA oder ist deaktiviert (E55) | Hinweis pro Raum; wird in jedem Lauf geprüft und verschwindet also bis zu 10 min nach dem Wiederkommen des Geräts |
 | Gewählter Radio-Favorit steht nicht mehr in der Liste des Lautsprechers (E56) | Hinweis; gespielt wird der nächste passende Favorit (4.7). Bei Personen nur geprüft, wenn ihr Raum einen Lautsprecher hat (E95) |
 | Lautsprecher eines Raums meldet beim Wecken bis zum Ende der Versuche keine Favoritenliste, das Radio bleibt stumm (E58, E61) | Hinweis pro Raum mit dem Lautsprecher; verschwindet, sobald der Lautsprecher eine Liste meldet, der Raum einen anderen oder keinen Lautsprecher hat oder gelöscht wird. Ist der Lautsprecher gerade nicht verfügbar, bleibt der Hinweis. |
@@ -463,7 +498,9 @@ selbst angemeldet (E66–E69). Sie zeigt eine Person oder einen Raum mit heute/m
 nur über Standard-Aktionen (`switch`, `time`, `select`, `button`); sie rechnet selbst nichts.
 Beim Wecker heute/morgen stehen Symbole für Licht und Radio: bei Personen aus `licht_heute` …
 am Status-Sensor (Wunsch), bei Räumen aus `licht_geplant`/`radio_geplant` an den
-Weckzeit-Sensoren (E96). Die Raumansicht zeigt wach/schläft auch in der Werteliste.
+Weckzeit-Sensoren (E96). Die Raumansicht zeigt wach/schläft auch in der Werteliste und die Knöpfe „Tag beginnen“ und
+„Tag beenden“ (E107). Sie sind ausgegraut, wenn die Taste ablehnen würde: „Tag beginnen“ bei Tag
+oder nach dem heutigen Tagesende, „Tag beenden“ außerhalb von Tag.
 Einzelheiten zur Bedienung stehen in der README.
 
 ### 5.7 Diagnose
@@ -508,6 +545,11 @@ Bekannte Grenzen (bewusst so, kein Fehler):
   dann Personen, zeigt er für diesen Tag den Stand beim Anlegen, weil die Weckzeit
   von heute nach Erreichen einfriert (4.5, E47). Geweckt wird an diesem Tag nicht mehr; ab dem
   nächsten Tag stimmt alles (E103).
+- **Tag beginnen, Tag beenden** (E107): kein Rückgängig; was vorgezogen ist, gilt bis
+  Mitternacht. „Tag beenden“ schaltet ein laufendes Wecken nicht aus (dafür „Wecken beenden“).
+  Wer kurz nach Mitternacht „Tag beginnen“ drückt, weckt den Raum nachts mit Licht und Radio,
+  und sein morgendliches Wecken entfällt; die Personen werden trotzdem wach. Eine ältere
+  HomeWake-Version liest die Quelle „manuell“ als Standardplan.
 - **Speichern nach dem Wecken:** Fällt HA genau zwischen Wecken und Speichern aus, kann nach dem
   Neustart innerhalb der 15 Minuten (E28) noch einmal geschaltet werden (Folgen gering).
 - **Status nach der Ausnahme:** Nach dem Wecken durch die Ausnahme zeigt `status_heute` wieder den

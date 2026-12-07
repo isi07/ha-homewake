@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: uv installieren
-        uses: astral-sh/setup-uv@v10.4.0 # hat keinen Kurz-Tag "v10", darum volle Version
+        uses: astral-sh/setup-uv@v10.4.2 # hat keinen Kurz-Tag "v10", darum volle Version
         with:
           enable-cache: true
 

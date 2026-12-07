@@ -19,6 +19,12 @@
     "button": {
       "wecken_beenden": {
         "default": "mdi:alarm-off"
+      },
+      "tag_beginnen": {
+        "default": "mdi:weather-sunset-up"
+      },
+      "tag_beenden": {
+        "default": "mdi:weather-sunset-down"
       }
     },
     "select": {

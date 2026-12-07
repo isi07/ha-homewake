@@ -38,7 +38,7 @@ Eine Person ohne Raum ist **inaktiv**: Ihre Zeiten werden angezeigt, aber kein R
 
 ## Installation
 
-HomeWake braucht Home Assistant **2026.11** oder neuer.
+HomeWake braucht Home Assistant **2026.12** oder neuer.
 
 ### Über den Marketplace (empfohlen)
 
@@ -140,6 +140,25 @@ Radio eingeschaltet, schaltet HomeWake die Geräte des Raums:
   Wecken passiert nichts; das nächste Wecken wird nicht übersprungen. In Automationen:
   Aktion `button.press` mit der Taste als Ziel.
 
+## Tag und Nacht von Hand vorziehen
+
+Jeder Raum hat die Tasten **Tag beginnen** und **Tag beenden**, z. B. um morgens früher
+aufzustehen und den Raum, in den man kommt, auf Tag zu setzen, damit eine Rollladen-Automation
+auf „Tag“ reagiert. Beide ziehen einen Wechsel, der heute noch aussteht, auf jetzt vor:
+
+- **Tag beginnen:** Ist der Raum noch nicht geweckt, weckt HomeWake ihn sofort, mit dem Licht
+  und Radio, das für das heutige Wecken angekündigt war (Quelle der Weckzeit: *Manuell*). Das
+  geplante Wecken des Raums entfällt dann für heute. Ist er schon geweckt, aber noch nicht Tag
+  (z. B. noch dunkel), beginnt nur der Tag. Ist schon Tag oder der Tag heute schon zu Ende,
+  lehnt HomeWake ab.
+- **Tag beenden:** Nur während Tag: Der Raum ist ab jetzt Nacht und nicht mehr wach. Licht und
+  Radio eines laufenden Weckens bleiben an (dafür gibt es *Wecken beenden*).
+
+Vorgezogene Zeiten werden nicht an die Dämmerung angepasst und gelten bis Mitternacht; ein
+Rückgängig gibt es nicht. Die Personen im Raum bleiben unberührt. Die Tasten funktionieren in
+jeder Karte (z. B. Kachel oder Schaltfläche) und in Automationen mit der Aktion `button.press`.
+Lehnt HomeWake ab, zeigt Home Assistant eine Meldung, z. B. „Wohnzimmer: Es ist schon Tag.“
+
 ## Dashboard-Karte
 
 HomeWake bringt eine eigene, platzsparende Karte mit. Sie wird beim Start von HomeWake
@@ -175,6 +194,7 @@ Klick auf den Raum einer Person bzw. eine Person im Raum springt dorthin.
 | Person | Licht und Radio je Profil Zeitplan, Frei, Ausnahme | `switch.turn_on`/`turn_off` |
 | Person | Raum (inkl. „kein Raum“) und Radio-Favorit | `select.select_option` |
 | Raum | Standard-Favorit | `select.select_option` |
+| Raum | **Tag beginnen**, **Tag beenden** (ausgegraut, wenn HomeWake ablehnen würde) | `button.press` |
 
 Die Karte nutzt nur diese Standard-Aktionen, dieselben, die auch Automationen nutzen. Sie rechnet
 selbst nichts: Nach einer Änderung zeigt sie die von HomeWake neu berechneten Werte, also mit
@@ -279,8 +299,9 @@ Umgebungsvariable `HOMEWAKE_KARTEN_PAKETE`.
 
 Die HA-Version kommt über das Test-Paket `pytest-homeassistant` von Home Assistant
 (ab HA 2026.11), das genau eine HA-Version festlegt. In `pyproject.toml` ist es auf eine
-Version gepinnt (`pytest-homeassistant==2026.11.3`). Aktualisieren: dort die Version
-erhöhen, dann
+Version gepinnt (`pytest-homeassistant==2026.12.0`). Aktualisieren: dort die Version
+erhöhen und `holidays` auf die Version setzen, die diese HA-Version mitbringt (Dependabot
+hebt `holidays` nicht an), dann
 
 ```bash
 UV_PROJECT_ENVIRONMENT=~/.venvs/ha-homewake uv lock

@@ -58,6 +58,8 @@ const RAUM: Werte = {
   tag: ["on"],
   standard_favorit: ["kein_favorit", { options: ["kein_favorit", "SWR3"] }],
   wecken_beenden: ["unknown"],
+  tag_beginnen: ["unknown"],
+  tag_beenden: ["unknown"],
 };
 
 const BAD: Werte = {
@@ -69,6 +71,8 @@ const BAD: Werte = {
   tagesende_morgen: ["2026-07-15T19:00:00+00:00"],
   wach: ["off"],
   tag: ["off"],
+  tag_beginnen: ["unknown"],
+  tag_beenden: ["unknown"],
 };
 
 const DOMAINS: Record<string, string> = {
@@ -88,6 +92,8 @@ const DOMAINS: Record<string, string> = {
   standard_favorit: "select",
   ausnahme_zeit: "time",
   wecken_beenden: "button",
+  tag_beginnen: "button",
+  tag_beenden: "button",
 };
 
 /** Baut ein `hass` aus Geräten; `aendern` passt Zustände vorher an. */

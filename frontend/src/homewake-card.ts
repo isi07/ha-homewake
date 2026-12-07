@@ -21,6 +21,7 @@ import {
   raumAnsicht,
   type Schalter,
   type Tag,
+  type Taste,
   type Uhrzeit,
 } from "./daten";
 import type { Hass } from "./hass";
@@ -532,7 +533,29 @@ export class HomeWakeCard extends LitElement {
             ${this._liste(a.favorit, t.standard_favorit)}
           </div>`
       }
+      <div class="tag-tasten">
+        ${this._taste(a.tasten.beginnen, "mdi:weather-sunset-up", t.tag_beginnen)}
+        ${this._taste(a.tasten.beenden, "mdi:weather-sunset-down", t.tag_beenden)}
+      </div>
     </div>`;
+  }
+
+  /** Taste „Tag beginnen“/„Tag beenden“ (E107); fehlt sie, nichts. */
+  private _taste(
+    s: Taste,
+    icon: string,
+    text: string,
+  ): TemplateResult | typeof nothing {
+    if (s.entity === null) return nothing;
+    const entity = s.entity;
+    return html`<button
+      class="taste"
+      aria-busy=${this._beschaeftigt(entity)}
+      ?disabled=${this._gesperrt(s)}
+      @click=${() => this._aktion("button", "press", entity)}
+    >
+      <ha-icon icon=${icon}></ha-icon>${text}
+    </button>`;
   }
 
   static override styles = css`
@@ -749,8 +772,22 @@ export class HomeWakeCard extends LitElement {
     .liste:disabled,
     input[type="time"]:disabled,
     .knopf:disabled,
-    .schalter:disabled {
+    .schalter:disabled,
+    .taste:disabled {
       opacity: 0.4;
+    }
+    /* Tasten „Tag beginnen“/„Tag beenden“ (E107) */
+    .werte > .tag-tasten {
+      gap: 8px;
+    }
+    .taste {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-height: 36px;
+      padding: 0 12px;
+      border-radius: 18px;
+      border: 1px solid var(--divider-color);
     }
     .knopf {
       min-height: 32px;

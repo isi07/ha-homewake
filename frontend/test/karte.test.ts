@@ -506,6 +506,53 @@ describe("Bedienung Raum (B3)", () => {
   });
 });
 
+describe("Tasten Tag beginnen/beenden (E107)", () => {
+  const tasten = (el: HomeWakeCard) =>
+    [...root(el).querySelectorAll(".tag-tasten button")] as HTMLButtonElement[];
+
+  it("Raumansicht zeigt beide Knöpfe; nachts nur „Tag beginnen“ aktiv", async () => {
+    const { hass, aufrufe } = bedienHass();
+    const el = await karte(hass, { objekt: "r2" });
+    const [beginnen, beenden] = tasten(el);
+    expect(beginnen?.textContent).toContain("Tag beginnen");
+    expect(beenden?.textContent).toContain("Tag beenden");
+    expect([beginnen?.disabled, beenden?.disabled]).toEqual([false, true]);
+    beginnen?.click();
+    await warte(el);
+    expect(aufrufe).toEqual([
+      ["button", "press", {}, { entity_id: "button.r2_tag_beginnen" }, false],
+    ]);
+  });
+
+  it("bei Tag nur „Tag beenden“ aktiv", async () => {
+    const { hass, aufrufe } = bedienHass();
+    const el = await karte(hass, { objekt: "r1" });
+    const [beginnen, beenden] = tasten(el);
+    expect([beginnen?.disabled, beenden?.disabled]).toEqual([true, false]);
+    beenden?.click();
+    await warte(el);
+    expect(aufrufe).toEqual([
+      ["button", "press", {}, { entity_id: "button.r1_tag_beenden" }, false],
+    ]);
+  });
+
+  it("Ablehnung von HomeWake erscheint in der Fehlerzeile", async () => {
+    const { hass } = bedienHass({ message: "Im Bad ist schon Tag." });
+    const el = await karte(hass, { objekt: "r2" });
+    tasten(el)[0]?.click();
+    await warte(el);
+    expect(text(el, ".fehler")).toContain("Im Bad ist schon Tag.");
+  });
+
+  it("ohne Tasten (ältere HomeWake-Version) keine Knöpfe", async () => {
+    const hass = fakeHass();
+    delete hass.entities["button.r2_tag_beginnen"];
+    delete hass.entities["button.r2_tag_beenden"];
+    const el = await karte(hass, { objekt: "r2" });
+    expect(tasten(el)).toEqual([]);
+  });
+});
+
 describe("Laufende Wecker bedienen (B3, E60, E78)", () => {
   it("Knopf „Wecken beenden“ drückt die Taste des Raums, ohne Rückfrage", async () => {
     const { hass, aufrufe } = bedienHass();

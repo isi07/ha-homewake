@@ -1,4 +1,8 @@
-"""Taste „Wecken beenden“ pro Raum (ARCHITEKTUR.md 3.7, E53, E60)."""
+"""Tasten pro Raum (ARCHITEKTUR.md 3.7).
+
+„Wecken beenden“ (E53, E60) nur bei Raum mit Lichtern oder Lautsprecher,
+„Tag beginnen“ und „Tag beenden“ (E107) bei jedem Raum.
+"""
 
 from __future__ import annotations
 
@@ -22,19 +26,23 @@ async def async_setup_entry(
     entry: HomeWakeConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Legt die Taste für jeden Raum mit Lichtern oder Lautsprecher an (E97)."""
+    """Legt die Tasten der Räume an und gleicht sie bei Änderungen ab (E97)."""
     entities_abgleichen(hass, entry, async_add_entities, Platform.BUTTON, _entities)
 
 
 def _entities(
     coordinator: HomeWakeCoordinator, subentry: ConfigSubentry
-) -> list[WeckenBeendenTaste]:
-    """Die Taste, solange der Raum Lichter oder einen Lautsprecher hat."""
-    if subentry.subentry_type == SUBENTRY_RAUM and coordinator.hat_aktorik(
-        subentry.subentry_id
-    ):
-        return [WeckenBeendenTaste(coordinator, subentry, SCHLUESSEL)]
-    return []
+) -> list[HomeWakeRaumEntity]:
+    """„Tag beginnen“/„Tag beenden“ immer, „Wecken beenden“ nur mit Aktorik."""
+    if subentry.subentry_type != SUBENTRY_RAUM:
+        return []
+    tasten: list[HomeWakeRaumEntity] = [
+        TagBeginnenTaste(coordinator, subentry, "tag_beginnen"),
+        TagBeendenTaste(coordinator, subentry, "tag_beenden"),
+    ]
+    if coordinator.hat_aktorik(subentry.subentry_id):
+        tasten.append(WeckenBeendenTaste(coordinator, subentry, SCHLUESSEL))
+    return tasten
 
 
 class WeckenBeendenTaste(HomeWakeRaumEntity, ButtonEntity):
@@ -53,3 +61,26 @@ class WeckenBeendenTaste(HomeWakeRaumEntity, ButtonEntity):
     async def async_press(self) -> None:
         """Wecken des Raums beenden."""
         self.coordinator.wecken_beenden(self._sid)
+
+
+class TagBeginnenTaste(HomeWakeRaumEntity, ButtonEntity):
+    """Zieht den Tagesbeginn des Raums einmal pro Tag auf jetzt vor (E107).
+
+    Noch nicht geweckt → sofort wecken (Licht/Radio wie angekündigt). Ist
+    schon Tag oder der Tag vorbei, kommt eine übersetzte Ablehnung.
+    """
+
+    async def async_press(self) -> None:
+        """Tag im Raum beginnen."""
+        await self.coordinator.async_tag_beginnen(self._sid)
+
+
+class TagBeendenTaste(HomeWakeRaumEntity, ButtonEntity):
+    """Zieht das Tagesende des Raums auf jetzt vor, nur während Tag (E107).
+
+    Ein laufendes Wecken schaltet sie nicht aus („Wecken beenden“).
+    """
+
+    async def async_press(self) -> None:
+        """Tag im Raum beenden."""
+        await self.coordinator.async_tag_beenden(self._sid)

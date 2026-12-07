@@ -114,6 +114,17 @@ export interface RaumAnsicht {
   /** Standard-Favorit; null, wenn der Raum keinen Lautsprecher hat. */
   favorit: Auswahl | null;
   tage: [Tag, Tag];
+  /** Tasten „Tag beginnen“/„Tag beenden“ (E107). */
+  tasten: { beginnen: Taste; beenden: Taste };
+}
+
+/**
+ * Eine `button`-Entity. Bedienbar nur, wenn sie verfügbar ist und nicht
+ * ablehnen würde; die Regel selbst prüft HomeWake beim Drücken (E107).
+ */
+export interface Taste {
+  entity: string | null;
+  bedienbar: boolean;
 }
 
 export interface LaufenderWecker {
@@ -357,6 +368,29 @@ export function raumAnsicht(
     personen,
     favorit: o.entities.standard_favorit ? auswahl(hass, o, "standard_favorit") : null,
     tage: [tag("", wecker[0] ?? null), tag("_morgen", wecker[1] ?? null)],
+    tasten: tagTasten(hass, o, jetzt),
+  };
+}
+
+/**
+ * „Tag beginnen“ nur, solange Nacht ist und das heutige Tagesende noch
+ * aussteht; „Tag beenden“ nur während Tag (E107, ausgegraut sonst).
+ */
+function tagTasten(
+  hass: Hass,
+  o: Objekt,
+  jetzt: Date,
+): { beginnen: Taste; beenden: Taste } {
+  const tag = istAn(hass, o, "tag");
+  const ende = zeitVon(hass, o, "tagesende");
+  const vorbei = ende !== null && ende.getTime() <= jetzt.getTime();
+  const taste = (schluessel: string, erlaubt: boolean): Taste => ({
+    entity: o.entities[schluessel] ?? null,
+    bedienbar: erlaubt && verfuegbar(hass, o, schluessel),
+  });
+  return {
+    beginnen: taste("tag_beginnen", tag === false && !vorbei),
+    beenden: taste("tag_beenden", tag === true),
   };
 }
 

@@ -75,6 +75,7 @@ RAUM_ENTITIES = {
         "tagesende_morgen",
     ),
     "binary_sensor": ("wach", "tag"),
+    "button": ("tag_beginnen", "tag_beenden"),
 }
 
 
@@ -205,21 +206,27 @@ async def test_neuer_raum_ohne_neuladen(
         hass,
         "r2",
         RAUM_ENTITIES
-        | {"button": ("wecken_beenden",), "select": ("standard_favorit",)},
+        | {
+            "button": ("tag_beginnen", "tag_beenden", "wecken_beenden"),
+            "select": ("standard_favorit",),
+        },
     )
-    assert len(entities_von(hass, entry, "r2")) == 10
+    assert len(entities_von(hass, entry, "r2")) == 12
     assert optionen(hass, "p1") == ["kein_raum", "Bad", "Schlafzimmer"]
 
 
 async def test_neuer_raum_ohne_aktorik_ohne_taste_und_favorit(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory, neuladen: MagicMock
 ) -> None:
-    """Ohne Licht und Lautsprecher keine Taste und keine Standard-Favorit-Auswahl."""
+    """Ohne Licht und Lautsprecher kein „Wecken beenden“ und kein Standard-Favorit.
+
+    Die Tasten „Tag beginnen“ und „Tag beenden“ hat jeder Raum (E107).
+    """
     entry = await einrichten(hass, freezer, person("p1", "Vater"))
     neu(entry, hass, raum("r1", "Flur"))
     await hass.async_block_till_done()
     neuladen.assert_not_called()
-    assert len(entities_von(hass, entry, "r1")) == 8
+    assert len(entities_von(hass, entry, "r1")) == 10
 
 
 # ---------------------------------------------------------------- 2. Gelöscht
@@ -603,7 +610,11 @@ async def test_taste_kommt_und_geht_ohne_neuladen(
     weg = ausfaelle(hass)
     daten_aendern(hass, entry, "r1", lichter=[LICHT])
     await hass.async_block_till_done()
-    pruefe_entities(hass, "r1", RAUM_ENTITIES | {"button": ("wecken_beenden",)})
+    pruefe_entities(
+        hass,
+        "r1",
+        RAUM_ENTITIES | {"button": ("tag_beginnen", "tag_beenden", "wecken_beenden")},
+    )
     taste = entity_id(hass, "button", "r1", "wecken_beenden")
     daten_aendern(hass, entry, "r1", lichter=[])
     await hass.async_block_till_done()

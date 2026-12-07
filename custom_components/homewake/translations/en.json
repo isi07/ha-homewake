@@ -775,7 +775,8 @@
             "name": "Source",
             "state": {
               "personen": "Persons",
-              "standardplan": "Default plan"
+              "standardplan": "Default plan",
+              "manuell": "Manual"
             }
           }
         }
@@ -826,6 +827,12 @@
     "button": {
       "wecken_beenden": {
         "name": "End wake-up"
+      },
+      "tag_beginnen": {
+        "name": "Start day"
+      },
+      "tag_beenden": {
+        "name": "End day"
       }
     },
     "select": {
@@ -888,6 +895,18 @@
     },
     "ausnahme_nach_tagesende": {
       "message": "The exception wake-up time is not before the end of day and would not wake."
+    },
+    "tag_beginnen_schon_tag": {
+      "message": "{raum}: It is already day."
+    },
+    "tag_beginnen_tag_vorbei": {
+      "message": "{raum}: The day has already ended today; a new day starts after midnight."
+    },
+    "tag_beenden_kein_tag": {
+      "message": "{raum}: It is not day right now; there is no day to end."
+    },
+    "raum_nicht_berechnet": {
+      "message": "{raum} is not calculated at the moment (check its default plan)."
     }
   },
   "issues": {

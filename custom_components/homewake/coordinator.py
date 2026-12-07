@@ -16,7 +16,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 from functools import partial
-from typing import Any
+from typing import Any, Protocol
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EVENT_CORE_CONFIG_UPDATE, STATE_UNAVAILABLE
@@ -82,7 +82,15 @@ from .logic.haus import (
     berechne_haus,
 )
 from .logic.person import LichtRadio, PersonStatus, PersonZustand, Profil, TagInfo
-from .logic.raum import RaumErgebnis, RaumKonfig, RaumZustand, Sonne
+from .logic.raum import (
+    Ablehnung,
+    RaumErgebnis,
+    RaumKonfig,
+    RaumZustand,
+    Sonne,
+    tag_beenden,
+    tag_beginnen,
+)
 from .logic.schulferien import (
     VORRAT,
     SchulDaten,
@@ -161,6 +169,14 @@ def schul_hinweis_id(schluessel: str) -> str:
 type Ort = FeiertagOrt  # Land, Region, Sprache der Feiertage
 
 
+class _Taste(Protocol):
+    """Reine Funktion einer Tag-Taste (``tag_beginnen``, ``tag_beenden``)."""
+
+    def __call__(
+        self, ergebnis: RaumErgebnis, *, jetzt: datetime
+    ) -> RaumZustand | Ablehnung: ...
+
+
 class HomeWakeCoordinator(DataUpdateCoordinator[HausErgebnis]):
     """Rechnet alle Personen und Räume in einem Lauf und hält die Ergebnisse."""
 
@@ -203,8 +219,10 @@ class HomeWakeCoordinator(DataUpdateCoordinator[HausErgebnis]):
         self._lautsprecher_beobachtung: CALLBACK_TYPE | None = None
         self._urlaub_abruf: asyncio.Task[None] | None = None
         self._urlaub_nochmal = False
-        # Personen mit nicht lesbarem Kalender: seit wann; und die mit Hinweis
+        # Personen mit nicht lesbarem Kalender: seit wann; die mit Warnung im
+        # Log (E109) und die mit Hinweis
         self._kalender_fehler: dict[str, datetime] = {}
+        self._kalender_gewarnt: set[str] = set()
         self._kalender_hinweis: set[str] = set()
         # Schulferien pro Schul-Kennung (E41): geladene Daten, letzter Versuch,
         # Ausfall seit, Schulen mit Hinweis (E42) und der laufende Abruf
@@ -300,6 +318,10 @@ class HomeWakeCoordinator(DataUpdateCoordinator[HausErgebnis]):
         # Fehlende Geräte und Favoriten erst prüfen, wenn HA gestartet ist
         self._schalter.nach_start(self._geraete_pruefen)
         self._schalter.nach_start(self._favoriten_pruefen)
+        # Beim Start fehlen Kalender oft noch: nach dem Start einmal neu lesen
+        # und erst dann warnen (E109). Läuft HA schon, wurde eben gelesen.
+        if self.hass.state is not CoreState.running:
+            self._schalter.nach_start(self._urlaub_anstossen)
         self._geladen = True
 
     async def async_shutdown(self) -> None:
@@ -353,6 +375,7 @@ class HomeWakeCoordinator(DataUpdateCoordinator[HausErgebnis]):
             for werte in gemerkt:
                 werte.pop(sid, None)
             for menge in (
+                self._kalender_gewarnt,
                 self._kalender_hinweis,
                 self._ungueltig,
                 self._raum_hinweis,
@@ -713,6 +736,48 @@ class HomeWakeCoordinator(DataUpdateCoordinator[HausErgebnis]):
             _LOGGER.info("Wecken in %s von Hand beendet", titel)
         else:
             _LOGGER.debug("Wecken beenden in %s: kein laufendes Wecken", titel)
+
+    async def async_tag_beginnen(self, raum_id: str) -> None:
+        """Taste „Tag beginnen“ (E107)."""
+        await self._async_vorziehen(raum_id, tag_beginnen, "Tag beginnen")
+
+    async def async_tag_beenden(self, raum_id: str) -> None:
+        """Taste „Tag beenden“ (E107)."""
+        await self._async_vorziehen(raum_id, tag_beenden, "Tag beenden")
+
+    async def _async_vorziehen(
+        self,
+        raum_id: str,
+        taste: _Taste,
+        name: str,
+    ) -> None:
+        """Tag/Nacht eines Raums auf jetzt vorziehen, rechnen, sofort speichern.
+
+        Geprüft wird mit einer Rechnung zum selben „jetzt“, die nichts
+        übernimmt; bis zur Übernahme des neuen Raum-Zustands gibt es kein
+        ``await``. Der folgende Lauf weckt und schaltet bei Bedarf (E107).
+        Abgelehnt wird mit einer übersetzten Meldung.
+        """
+        titel = self.config_entry.subentries[raum_id].title
+        jetzt = dt_util.now()
+        ergebnis = self._rechne(self._bedienung, jetzt=jetzt).raeume.get(raum_id)
+        if ergebnis is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="raum_nicht_berechnet",
+                translation_placeholders={"raum": titel},
+            )
+        neu = taste(ergebnis, jetzt=jetzt)
+        if isinstance(neu, Ablehnung):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key=neu.value,
+                translation_placeholders={"raum": titel},
+            )
+        self._raum_zustaende[raum_id] = neu
+        _LOGGER.info("%s in %s von Hand", name, titel)
+        await self.async_refresh()
+        await self._store.async_save(self._speicherdaten())
 
     def _favoriten_stand(
         self,
@@ -1259,7 +1324,7 @@ class HomeWakeCoordinator(DataUpdateCoordinator[HausErgebnis]):
         except Exception as err:
             self._kalender_nicht_lesbar(sid, kalender, jetzt, err)
             return None
-        if sid in self._kalender_fehler:
+        if sid in self._kalender_gewarnt:
             _LOGGER.info(
                 "Urlaubskalender %s von %s ist wieder lesbar", kalender, sub.title
             )
@@ -1275,12 +1340,24 @@ class HomeWakeCoordinator(DataUpdateCoordinator[HausErgebnis]):
     def _kalender_nicht_lesbar(
         self, sid: str, kalender: str, jetzt: datetime, err: Exception
     ) -> None:
-        """Ausfall merken: Warnung beim Wechsel, Hinweis nach 30 Minuten (E39)."""
+        """Ausfall merken: Warnung einmal pro Ausfall, Hinweis nach 30 Minuten (E39).
+
+        Solange HA noch startet, fehlen viele Kalender nur, weil ihre
+        Integration noch lädt: dann nur Debug (E109). Der Ausfall zählt
+        trotzdem ab jetzt; nach dem Start wird neu gelesen und erst dann gewarnt.
+        """
         sub = self.config_entry.subentries.get(sid)
         titel = sub.title if sub is not None else sid  # Person gerade entfernt
-        neu = sid not in self._kalender_fehler
         seit = self._kalender_fehler.setdefault(sid, jetzt)
-        if neu:
+        if self.hass.state is not CoreState.running:
+            _LOGGER.debug(
+                "Urlaubskalender %s von %s beim Start noch nicht lesbar: %s",
+                kalender,
+                titel,
+                err or type(err).__name__,
+            )
+        elif sid not in self._kalender_gewarnt:
+            self._kalender_gewarnt.add(sid)
             _LOGGER.warning(
                 "Urlaubskalender %s von %s nicht lesbar, nutze den zuletzt "
                 "gelesenen Urlaub: %s",
@@ -1310,6 +1387,7 @@ class HomeWakeCoordinator(DataUpdateCoordinator[HausErgebnis]):
         Neustart (er steht in HAs Registry, nicht im Gedächtnis von HomeWake).
         """
         self._kalender_fehler.pop(sid, None)
+        self._kalender_gewarnt.discard(sid)
         self._kalender_hinweis.discard(sid)
         ir.async_delete_issue(self.hass, DOMAIN, self._hinweis_id(sid))
 

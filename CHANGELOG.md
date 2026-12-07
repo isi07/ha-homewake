@@ -24,6 +24,25 @@ Regeln für die Pflege (E87):
 
 ## [Unveröffentlicht]
 
+## [0.5.0] – 2026-12-07
+
+### Breaking Changes
+
+- HomeWake braucht jetzt Home Assistant 2026.12.0 oder neuer. Vor dem Update von HomeWake
+  Home Assistant auf 2026.12.0 oder neuer aktualisieren (E108).
+
+### Neu
+
+- Jeder Raum hat die Tasten „Tag beginnen“ und „Tag beenden“, auch in der Karte: Sie ziehen den
+  Wechsel zu Tag bzw. Nacht einmal pro Tag auf jetzt vor. Ist der Raum noch nicht geweckt, weckt
+  „Tag beginnen“ ihn sofort mit Licht und Radio (E107).
+
+### Behoben
+
+- Beim Neustart von Home Assistant steht keine Warnung „Urlaubskalender … nicht lesbar“ mehr
+  im Log, nur weil der Kalender noch nicht geladen war. HomeWake liest die Kalender nach dem
+  Start noch einmal und warnt erst, wenn einer dann noch fehlt (E109).
+
 ## [0.4.0] – 2026-12-01
 
 ### Geändert

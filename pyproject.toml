@@ -4,7 +4,7 @@
 
 [project]
 name = "ha-homewake"
-version = "0.4.0"
+version = "0.5.0"
 license = "MIT"
 license-files = ["LICENSE"]
 description = "Wecker fürs Zuhause in Home Assistant"
@@ -15,10 +15,10 @@ dependencies = []
 dev = [
     # Test-Paket von Home Assistant selbst (ab HA 2026.11); bringt die passende
     # HA-Version mit. Ersetzt pytest-homeassistant-custom-component.
-    "pytest-homeassistant==2026.11.3",
+    "pytest-homeassistant==2026.12.0",
     "pytest-cov",
     # Laufzeit-Abhängigkeit der Integration (manifest.json), gleiche Version wie HA workday
-    "holidays==0.108",
+    "holidays==0.109",
     "ruff",
     "mypy",
     # Installiert Node.js in diese Umgebung (für die Dashboard-Karte, E67)

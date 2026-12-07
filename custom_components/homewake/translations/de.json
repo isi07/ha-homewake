@@ -775,7 +775,8 @@
             "name": "Quelle",
             "state": {
               "personen": "Personen",
-              "standardplan": "Standardplan"
+              "standardplan": "Standardplan",
+              "manuell": "Manuell"
             }
           }
         }
@@ -826,6 +827,12 @@
     "button": {
       "wecken_beenden": {
         "name": "Wecken beenden"
+      },
+      "tag_beginnen": {
+        "name": "Tag beginnen"
+      },
+      "tag_beenden": {
+        "name": "Tag beenden"
       }
     },
     "select": {
@@ -888,6 +895,18 @@
     },
     "ausnahme_nach_tagesende": {
       "message": "Die Ausnahme-Weckzeit liegt nicht vor dem Tagesende und würde nicht wecken."
+    },
+    "tag_beginnen_schon_tag": {
+      "message": "{raum}: Es ist schon Tag."
+    },
+    "tag_beginnen_tag_vorbei": {
+      "message": "{raum}: Der Tag ist heute schon zu Ende; ein neuer Tag beginnt erst nach Mitternacht."
+    },
+    "tag_beenden_kein_tag": {
+      "message": "{raum}: Es ist gerade nicht Tag; es gibt keinen Tag zu beenden."
+    },
+    "raum_nicht_berechnet": {
+      "message": "{raum} wird gerade nicht berechnet (Standardplan prüfen)."
     }
   },
   "issues": {

@@ -7,6 +7,7 @@ diese Aktion nachgebaut, damit die Tests ohne echten Kalender laufen.
 from __future__ import annotations
 
 import asyncio
+import logging
 from datetime import datetime, time
 from typing import Any
 from unittest.mock import patch
@@ -14,7 +15,9 @@ from unittest.mock import patch
 import pytest
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigSubentryDataWithId
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
 from homeassistant.core import (
+    CoreState,
     HomeAssistant,
     ServiceCall,
     ServiceResponse,
@@ -768,3 +771,127 @@ async def test_hinweis_verschwindet_mit_der_person(
     hass.config_entries.async_remove_subentry(entry, "p1")
     await hass.async_block_till_done(wait_background_tasks=True)
     assert hinweis(hass) is None
+
+
+# ---------------------------------------------------------------- Start von HA (E109)
+
+
+def kalender_meldungen(
+    caplog: pytest.LogCaptureFixture, stufe: str
+) -> list[logging.LogRecord]:
+    """Log-Einträge zum Urlaubskalender in einer Stufe (z. B. „WARNING“)."""
+    return [
+        r for r in caplog.records if KALENDER in r.getMessage() and r.levelname == stufe
+    ]
+
+
+async def ha_gestartet(hass: HomeAssistant) -> None:
+    """HA meldet „gestartet“; warten, bis der Kalender gelesen ist."""
+    hass.set_state(CoreState.running)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_beim_start_nur_debug_dann_warnung_wenn_er_noch_fehlt(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    kalender: Kalender,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Fehlt der Kalender beim Start, erst Debug; fehlt er danach noch, Warnung."""
+    caplog.set_level(logging.DEBUG, logger="custom_components.homewake")
+    hass.set_state(CoreState.starting)
+    hass.states.async_set(KALENDER, "unavailable")
+    await haus(hass, freezer, person_mit_kalender("p1", "Vater"))
+    assert kalender_meldungen(caplog, "WARNING") == []
+    assert kalender_meldungen(caplog, "DEBUG")
+    await ha_gestartet(hass)
+    assert len(kalender_meldungen(caplog, "WARNING")) == 1
+    # Weitere Läufe melden denselben Ausfall nicht noch einmal
+    await vorspulen(hass, freezer, "2026-11-26 04:09:00+01:00")
+    assert len(kalender_meldungen(caplog, "WARNING")) == 1
+
+
+async def test_beim_start_kalender_nach_dem_start_lesbar_ohne_warnung(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    kalender: Kalender,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Kalender beim Start nicht lesbar, nach dem Start schon: kein Eintrag.
+
+    Der Kalender ändert dabei seinen Zustand nicht; gelesen wird er nur,
+    weil HA „gestartet“ meldet. Ohne Warnung gibt es auch kein „wieder lesbar“.
+    """
+    kalender.termine[KALENDER] = [GANZTAEGIG_HEUTE]
+    kalender.fehler = HomeAssistantError("Kalender lädt noch")
+    hass.set_state(CoreState.starting)
+    await haus(hass, freezer, person_mit_kalender("p1", "Vater"))
+    assert zustand(hass, "sensor", "p1", "status") == "werktag"
+    kalender.fehler = None
+    await ha_gestartet(hass)
+    assert zustand(hass, "sensor", "p1", "status") == "urlaub"
+    assert kalender_meldungen(caplog, "WARNING") == []
+    assert kalender_meldungen(caplog, "INFO") == []
+    assert hinweis(hass) is None
+
+
+async def test_beim_start_laufende_abfrage_wird_danach_wiederholt(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    kalender: Kalender,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Hängt beim Start-Ereignis gerade eine Abfrage, wird danach neu gelesen."""
+    kalender.termine[KALENDER] = [GANZTAEGIG_HEUTE]
+    kalender.fehler = HomeAssistantError("Kalender lädt noch")
+    hass.set_state(CoreState.starting)
+    await haus(hass, freezer, person_mit_kalender("p1", "Vater"))
+    kalender.fehler = None
+    halt = asyncio.Event()
+    kalender.halt = halt
+    aufrufe = len(kalender.aufrufe)
+    try:
+        hass.states.async_set(KALENDER, "on")  # Kalender meldet sich: Abfrage
+        await bis(lambda: kalender.halt is None)  # die Abfrage hängt jetzt
+        hass.set_state(CoreState.running)
+        hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+        await hass.async_block_till_done()
+    finally:
+        halt.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(kalender.aufrufe) == aufrufe + 2
+    assert zustand(hass, "sensor", "p1", "status") == "urlaub"
+    assert kalender_meldungen(caplog, "WARNING") == []
+
+
+async def test_beim_start_zaehlt_die_frist_fuer_den_hinweis_ab_dem_ausfall(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, kalender: Kalender
+) -> None:
+    """Die 30 Minuten bis zum Hinweis laufen ab dem Ausfall beim Start."""
+    hass.set_state(CoreState.starting)
+    hass.states.async_set(KALENDER, "unavailable")
+    await haus(hass, freezer, person_mit_kalender("p1", "Vater"))
+    freezer.move_to("2026-11-26 04:20:00+01:00")
+    await ha_gestartet(hass)
+    await vorspulen(hass, freezer, "2026-11-26 04:29:00+01:00")
+    assert hinweis(hass) is None
+    await vorspulen(hass, freezer, "2026-11-26 04:39:00+01:00")
+    assert hinweis(hass) is not None  # 39 Minuten seit 04:00
+
+
+async def test_entladen_vor_dem_start_liest_danach_nicht_mehr(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    kalender: Kalender,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Wird HomeWake entladen, bevor HA gestartet ist, liest es danach nichts."""
+    hass.set_state(CoreState.starting)
+    kalender.fehler = HomeAssistantError("Kalender lädt noch")
+    entry = await haus(hass, freezer, person_mit_kalender("p1", "Vater"))
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    aufrufe = len(kalender.aufrufe)
+    await ha_gestartet(hass)
+    assert len(kalender.aufrufe) == aufrufe
+    assert kalender_meldungen(caplog, "WARNING") == []
